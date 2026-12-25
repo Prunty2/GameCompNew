@@ -8,7 +8,7 @@ from random import Random
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 def paint(name, hex_rgb, rough=.56, metal=0, emission=0):
@@ -180,8 +180,11 @@ def hull(p):
                (.46, .898), (.56, .85), (.62, .813), (.72, .723),
                (.84, .54), (.95, .30), (1, .08)]
     planks = [p["dark"], p["navy"], paint("Blue strake", "23546d", .45),
-              paint("Salt faded blue", "295971", .48), p["cream"], p["red"], p["iron"]]
+              paint("Salt faded blue", "295971", .48), paint("Boot stripe", "a39673", .62),
+              paint("Anti-fouling", "643831", .59), p["iron"]]
     colours = [0, 1, 2, 3, 1, 4, 5, 5, 6, 6]
+    stain = paint("Tide stain", "505845", .49)
+    bronze = paint("Oxidised fastener", "626753", .47, .48)
     for side in (-1, 1):
         for j, colour in enumerate(colours):
             rings = []
@@ -202,34 +205,49 @@ def hull(p):
                       for w,h in [(0,0),(width,0),(width,height),(0,height)]]
                      for x, b, top, shift in STATIONS]
             loft("Curved gunwale", rings, mat, .011)
-        # Flaking waterline paint, fitted to each plank's tapered surface.
+        # Follow the bevel and rake of each strake, including the lap at its foot.
+        def point(i, j, u, v):
+            def edge(s, t):
+                x, b, top, shift = STATIONS[s]
+                d, w = profile[j+t]
+                return Vector((x+d*shift, side*(b*w+.005+.018*t), top-(top+.7)*d-.004*t))
+            return edge(i,0).lerp(edge(i+1,0),u).lerp(edge(i,1).lerp(edge(i+1,1),u),v)
+
+        for i in range(2,12):
+            for j in (1, 2, 3, 4):
+                rivet = point(i,j,.08,.81)
+                tube(rivet-Vector((0,.013*side,0)), rivet+Vector((0,.008*side,0)), .014, bronze, 7)
         rng = Random(662+side)
         flecks, faces, slots = [], [], []
-        for _ in range(165):
+        for _ in range(207):
             i = rng.randrange(2, 12)
-            j = rng.choice([1, 1, 2, 3, 4])
-            def edge(s, u):
-                x, b, top, shift = STATIONS[s]
-                d, w = profile[u]
-                return Vector((x + d*shift, side*(b*w+.003+.018*(u-j)), top-(top+.7)*d-.004*(u-j)))
-            a, b, c, d = edge(i,j), edge(i+1,j), edge(i,j+1), edge(i+1,j+1)
-            u, v = rng.uniform(.12,.88), rng.uniform(.2,.85)
-            du, dv = rng.uniform(.01,.11), rng.uniform(.02,.095)
-            mark = [(u-du,v), (u+.2*du,v-dv), (u+du,v-.43*dv), (u-.25*du,v+.52*dv)]
-            faces.append(tuple(range(len(flecks), len(flecks)+4))[::side])
-            flecks.extend(a.lerp(b,s).lerp(c.lerp(d,s),t) for s,t in mark)
-            slots.append(rng.choice([0,1,1,2]))
-        mesh("Worn paint", flecks, faces, [p["oak"],p["cream"],p["dark"]], slots=slots)
+            j = rng.choice([1, 2, 3, 4, 4, 5, 5, 5, 6])
+            u, v = rng.uniform(.15,.85), rng.uniform(.24,.77)
+            du = rng.uniform(.022,.134)
+            dv = rng.uniform(.045,.196) if j >= 4 else rng.uniform(.018,.059)
+            mark = [(u-du,v), (u-.5*du,v-dv), (u+.23*du,v-.5*dv),
+                    (u+du,v-.43*dv), (u+.14*du,v+dv), (u-.35*du,v+.4*dv)]
+            faces.append(tuple(range(len(flecks), len(flecks)+len(mark)))[::side])
+            flecks.extend(point(i,j,s,t) for s,t in mark)
+            slots.append(rng.choice([2,3,3,3,4]) if j >= 4 else rng.choice([0,1,2,2]))
+        mesh("Worn paint", flecks, faces, [p["oak"],p["cream"],p["dark"],stain,p["red"]], slots=slots)
     for idx in (0, -1):
         x, b, top, shift = STATIONS[idx]
         rings = []
         for d, w in profile:
             u, v, z = x + d*shift, b*w, top - (top+.7)*d
             rings.append([(u+a, s*v,z) for a,s in [(-.04,-1),(.04,-1),(.04,1),(-.04,1)]])
-        loft("Transom" if idx == 0 else "Stem", rings, p["navy"], .009)
+        loft("Transom" if idx == 0 else "Stem", rings, planks, .009 if idx == 0 else .002,
+             face_paint=lambda i,j: colours[i])
+        if idx == 0:
+            for d,w in profile[2:6]:
+                x1,z1 = x+d*shift-.045, top-(top+.7)*d
+                bar("Transom seam", (x1,-b*w,z1), (x1,b*w,z1), .018,.014,p["dark"],0)
     bar("Stern rub rail", (-3.86,-1,1.09), (-3.86,1,1.09), .19, .15, p["ivory"], .025)
     bar("Keel", (-3.46,0,-.63), (3.2,0,-.63), .35, .25, p["dark"], .04)
     # Deck planks cut to the changing half-breadth of the hull.
+    timber = [paint("Oiled deck", rgb, .62) for rgb in ("956a46","9f7049","af8156","906040","a57651")]
+    rng = Random(218)
     for i in range(30):
         rings = []
         for q in (i, i+.965):
@@ -243,7 +261,11 @@ def hull(p):
             w = max(.022,b0+(b1-b0)*f-setback)
             z = .71 + max(0, x-1.5)**1.58*.154
             rings.append([(x,y*w,z+h) for y,h in [(-1,-.12),(1,-.12),(1,0),(-1,0)]])
-        loft("Deck slat", rings, p["teak" if i%4 == 0 else "oak"], .006)
+        loft("Deck slat", rings, rng.choice(timber), .005)
+        if i < 10:
+            for s in (-1,1):
+                pin = (-3.514+i*.24,s*(w-.247))
+                tube((*pin,.703), (*pin,.713), .014, p["iron"], 7)
 
 
 def stern_mark(p):
@@ -286,6 +308,8 @@ def lamp(pos, p):
 
 def wheelhouse(p):
     # A forward-raked pilothouse with separate gaskets and polished brightwork.
+    smoked = paint("Smoked safety glass", "173643", .105, .32)
+    gasket = paint("Window seals", "1c2627", .63)
     contour = [(-1.17,.7),(1.39,.7),(1.39,1.66),(1.66,2.72),(-1.17,2.72)]
     panel("Wheelhouse", [(x,-.987,z) for x,z in contour], (0,1.974,0), p["ivory"], .043)
     box((.103,0,.928),(2.59,2.01,.46),p["navy"],.021)
@@ -307,14 +331,28 @@ def wheelhouse(p):
         for y,s,m in [(1,.06,"cream"),(1.021,.013,"iron"),(1.034,-.038,"glass")]:
             pts = [(.287-s,1.753-s),(1.226+s,1.753-s),(1.426+s,2.512+s),(.287-s,2.512+s)]
             panel("Wheelhouse light",[(x,y*side,z) for x,z in pts], (0,.03*side,0),p[m],.012)
+        # Sliding pane, meeting stiles and drip hood above the runner.
+        box((.511,side*1.068,2.135), (.353,.013,.686), smoked, .005)
+        for x in (.327,.701):
+            box((x,side*1.084,2.135), (.029,.032,.703), gasket, .004)
+        box((.717,side*1.094,2.135), (.019,.022,.703), p["steel"], .003)
+        box((.825,side*1.052,2.564), (1.27,.178,.043), p["cream"], .01)
+        box((.74,side*1.068,1.737), (1.049,.088,.039), p["steel"], .007)
+        tube((.405,side*1.094,2.024),(.405,side*1.094,2.232),.014,p["brass"],8)
+        for z in (2.024,2.232):
+            tube((.405,side*1.056,z),(.405,side*1.094,z),.017,p["brass"],8)
+        # Recessed lower door and toe plate. Keep the porthole clear.
+        box((-.43,side*1.069,1.183), (.551,.017,.447), p["cream"], .008)
+        box((-.43,side*1.079,1.183), (.477,.014,.376), p["ivory"], .006)
+        box((-.43,side*1.077,.887), (.666,.019,.102), p["brass"], .004)
+        for i in range(4):
+            box((1.082,side*.998,1.254+i*.083), (.377,.064,.044), p["iron"], .009)
         for x,y in [(-.92,.88),(.76,.88)]:
             tube((x,y*side,2.875),(x,y*side,3.004),.033,p["steel"])
         tube((-.98,.88*side,3.005),(.81,.88*side,3.005),.026,p["steel"])
         tube((-.997,side*1.081,1.38),(-.997,side*1.081,2.42),.026,p["brass"])
         for z in (1.38,2.42):
             tube((-.997,side*.98,z),(-.997,side*1.081,z),.027,p["brass"])
-        for y in (.215,.64):
-            box((-.26,y*side,2.909),(.64,.032,.041),p["teak"])
         # Windshield and wiper along the cabin rake.
         for offset,pad,m in [(0,0,"iron"),(.025,.048,"glass")]:
             pts = [(y*side,z) for y,z in [(.035+pad,1.76+pad),(.875-pad,1.76+pad),
@@ -323,17 +361,43 @@ def wheelhouse(p):
         tube((1.522,side*.304,1.79),(1.672,side*.647,2.36),.019,p["black"])
         tube((1.645,side*.433,2.23),(1.723,side*.808,2.47),.021,p["black"])
         # Aft windows catch sky from the sailing camera.
-        box((-1.188,side*.447,2.089),(.065,.76,.719),p["iron"],.028)
-        box((-1.225,side*.447,2.089),(.028,.67,.622),p["glass"],.012)
+        box((-1.188,side*.447,2.089),(.065,.76,.719),p["steel"],.028)
+        box((-1.218,side*.447,2.089),(.035,.715,.674),gasket,.015)
+        box((-1.235,side*.447,2.089),(.028,.664,.612),smoked,.012)
+        box((-1.248,side*.447,2.341),(.021,.655,.093),p["glass"],.006)
+        box((-1.259,side*.447,2.284),(.033,.687,.028),p["iron"],.005)
+        box((-1.242,side*.447,2.476),(.173,.834,.05),p["cream"],.008)
+        for y in (.129,.759):
+            for z in (1.782,2.403):
+                tube((-1.235,side*y,z),(-1.255,side*y,z),.014,p["steel"],8)
     ring((-1.282,-.462,1.398),"X",.295,.071,[p["orange"],p["ivory"]],32,
          lambda i,j: int(i%8 < 2))
     ring((-1.27,-.462,1.398),"X",.394,.015,p["rope"])
+    box((-1.184,.44,1.408),(.033,.562,.424),gasket,.012)
     for i in range(5):
         box((-1.213,.44,1.244+i*.082),(.054,.524,.043),p["iron"],.01)
+    # Operable chart hatch with dogs, a low scanner and an air horn.
+    box((-.244,0,2.925),(.903,.771,.108),p["teak"],.029)
+    box((-.244,0,2.981),(.842,.702,.047),p["iron"],.016)
+    box((-.244,0,3.006),(.738,.604,.021),smoked,.008)
+    for s in (-1,1):
+        box((-.66,s*.212,3.009),(.161,.077,.053),p["brass"],.009)
+        tube((.175,s*.178,3.005),(.175,s*.31,3.005),.032,p["steel"],10)
+    for z0,z1,r,m in [(2.88,3.051,.126,"iron"),(3.048,3.16,.207,"cream"),(3.154,3.213,.18,"steel")]:
+        tube((1.459,0,z0), (1.459,0,z1), r,p[m],18,.009)
+    box((1.459,0,3.279), (.147,1.268,.154), p["ivory"], .039)
+    box((1.458,0,3.266), (.156,1.281,.027), p["navy"], .008)
+    tube((.402,-.551,2.87),(.402,-.551,3),.043,p["iron"])
+    loft("Fog horn", [[(x,-.551+r*cos(i*tau/16),3.017+r*sin(i*tau/16)) for i in range(16)]
+                      for x,r in [(.295,.049),(.601,.042),(.748,.107),(.766,.109),(.769,.091),(.604,.026)]],
+         [p["brass"],gasket],face_paint=lambda i,j: int(i == 4))
     lamp((.892,0,2.884),p)
     for z0,z1,r,m in [(2.88,3.092,.152,"iron"),(3.08,3.362,.117,"black"),(3.322,3.4,.148,"brass")]:
         tube((-.912,.469,z0),(-.912,.469,z1),r,p[m],16,.01)
     tube((-.912,.469,3.402),(-.912,.469,3.407),.112,p["black"],16)
+    for i in range(3):
+        z = 3.136+i*.067
+        tube((-.912,.469,z),(-.912,.469,z+.022),.124,p["iron"],16)
     tube((-.803,-.487,2.86),(-.924,-.487,3.88),.018,p["iron"])
     oval((-.919,-.487,3.885),(.03,.03,.043),p["orange"],10,5)
 
@@ -387,6 +451,27 @@ def derrick(p):
     tube((-1.896,-.317,1.589),(-1.896,-.468,1.589),.037,p["teak"])
 
 
+def fender(x, y, z, side, p):
+    # Worn tyres have thick shoulders and a narrow bead at the centre opening.
+    tread = paint("Scuffed tyre", "303436", .86)
+    profile = [(-.065,.192),(-.099,.211),(-.105,.282),(-.087,.333),(-.061,.356),
+               (.061,.356),(.087,.333),(.105,.282),(.099,.211),(.065,.192)]
+    centre = Vector((x,side*(y+.148),z-.344))
+    rings = []
+    for i in range(28):
+        a = i*tau/28
+        rings.append([centre + Vector((r*cos(a),side*w,r*sin(a))) for w,r in profile])
+    loft("Tyre fender", rings, [p["black"],tread], smooth=True, closed=True,
+         face_paint=lambda i,j: int(j in (0,3,4,5,8)))
+    for s in (-1,1):
+        a = x+.116*s
+        cord([(a,side*(y-.157),z-.085), (a,side*(y-.118),z+.112),
+              (a,side*(y+.058),z+.115), (a,side*(y+.235),z+.026),
+              (a,side*(y+.279),z-.104), (a,side*(y+.24),z-.21),
+              (a,side*(y+.087),z-.215), (a,side*(y+.026),z-.103)],.019,p["rope"])
+    ring(centre+Vector((0,.101*side,0)),"Y",.235,.008,tread,28)
+
+
 def boat(p):
     hull(p)
     stern_mark(p)
@@ -395,19 +480,17 @@ def boat(p):
     cargo(-2.557, -.58, .71, p)
     for side in (-1,1):
         for x,y,z in [(-2.8,1.38,.98),(.317,1.492,.97),(1.822,1.334,1.16)]:
-            cord([(x-.214,side*(y-.064),z+.052),(x,side*(y+.138),z-.056),
-                  (x+.214,side*(y-.064),z+.068)],.023,p["rope"])
-            ring((x,(y+.117)*side,z-.344),"Y",.275,.092,p["black"],28)
-            for w in (-.065,.065):
-                ring((x,(y+.117+w)*side,z-.344),"Y",.302,.015,p["iron"],24)
+            fender(x,y,z,side,p)
         for x,y,z in [(-3.412,1.176,1.086),(3.017,.78,1.485)]:
             tube((x,y*side,z),(x,y*side,z+.135),.056,p["iron"])
             tube((x-.158,y*side,z+.133),(x+.158,y*side,z+.133),.047,p["iron"],10,.008)
         points = [(x,y*side,z) for x,y,z in [(1.764,1.216,1.19),(2.467,1.037,1.347),
                                                 (3.131,.724,1.521),(3.824,.206,1.739)]]
         for x,y,z in points:
+            tube((x,y,z-.027),(x,y,z+.036),.063,p["iron"],10)
             tube((x,y,z-.028),(x,y,z+.364),.028,p["steel"])
         cord([(x,y,z+.364) for x,y,z in points],.027,p["steel"])
+        cord([(x,y,z+.186) for x,y,z in points],.014,p["iron"])
         tube((.89,side*.953,2.856),(.89,side*.953,2.983),.077,
              paint("Nav light","d4272b" if side < 0 else "3bc48a",.15,.03,1.35))
         tube((.89,side*.953,2.982),(.89,side*.953,3.009),.084,p["iron"])
@@ -452,26 +535,64 @@ def hook(p):
         ring((0,0,z),"Z",.021,.006,p["ivory"],14)
 
 
+def face(p, skin, hair):
+    # Jaw, cheekbones, temples and crown share one continuous surface.
+    round_body("Head", [(1.401,.055,.067,.057), (1.423,.091,.088,.045),
+               (1.478,.121,.114,.021), (1.534,.136,.136,.012),
+               (1.576,.138,.139,.011), (1.602,.132,.134,.009),
+               (1.641,.143,.133,.006), (1.699,.123,.12), (1.736,.066,.068)], skin, 24)
+    oval((-.054,0,1.593),(.111,.142,.129),hair,20)
+    for s in (-1,1):
+        oval((.001,.134*s,1.553),(.032,.022,.051),skin,12)
+        oval((.123,.055*s,1.596),(.014,.028,.014),p["ivory"],12,6)
+        oval((.136,.053*s,1.596),(.005,.011,.012),p["dark"],10,6)
+        oval((.14,.051*s,1.6),(.002,.004,.004),p["ivory"],8,4)
+        cord([(.136,.024*s,1.621),(.128,.057*s,1.63),(.108,.088*s,1.62)],.009,hair)
+        cord([(.139,.034*s,1.601),(.137,.057*s,1.609),(.121,.083*s,1.597)],.003,hair)
+    round_body("Nose", [(1.525,.013,.013,.153), (1.536,.022,.027,.155),
+               (1.556,.024,.021,.156), (1.618,.013,.012,.138)],skin,12)
+
+
+def fit_head(body):
+    # Keep the cap and facial features together, anchored at the neck.
+    neck = Vector((0,0,1.423))
+    resize = Matrix.Translation(neck) @ Matrix.Diagonal((.82,.81,.84,1)) @ Matrix.Translation(-neck)
+    for obj in set(bpy.context.scene.objects)-body:
+        obj.data.transform(resize)
+
+
 def skipper(p):
     coat = paint("Oilskin", "efa928", .37)
     shadow = paint("Taped seams", "b76312", .5)
     wool = paint("Wool", "a63824", .92)
     skin = paint("Weathered", "c87950", .6)
-    blush = paint("Cheeks", "b45238", .6)
     beard = paint("Chestnut", "492a26", .9)
     bib = paint("Denim", "284557", .8)
     # Sweater and storm collar under the open edges of a waterproof smock.
-    round_body("Sou'wester coat", [(.772,.198,.248),(.8,.192,.244),(.898,.17,.23),
-               (.94,.153,.211),(1.032,.161,.219),(1.18,.158,.227),
+    round_body("Sou'wester coat", [(.772,.198,.248),(.8,.192,.244),(.879,.166,.222),
+               (.912,.177,.227,.004),(.94,.153,.211),(.967,.16,.216,-.007),
+               (1.032,.161,.219),(1.107,.153,.221),(1.18,.158,.227),
                (1.3,.15,.255),(1.376,.133,.214),(1.409,.123,.129)],coat)
     round_body("Coat hem", [(.767,.2,.251),(.785,.201,.252),(.813,.195,.248)],shadow)
     round_body("Reflector",[(1.135,.163,.227),(1.183,.163,.232)],p["ivory"])
     round_body("Collar",[(1.331,.136,.169),(1.377,.152,.172),
                           (1.427,.157,.177,-.024),(1.443,.15,.162,-.025)],shadow)
-    oval((-.129,0,1.326),(.096,.197,.162),coat)
-    for z in (1.314,1.369):
-        cord([(-.133-.081*cos(i*pi/14),.176*sin(i*pi/14),z-.039*cos(i*pi/14))
-              for i in range(-7,8)],.009,shadow)
+    round_body("Folded hood",[(1.177,.047,.094,-.154),(1.22,.074,.167,-.16),
+               (1.306,.085,.192,-.154),(1.367,.063,.176,-.144),
+               (1.401,.072,.179,-.144),(1.439,.048,.14,-.108)],coat)
+    for z in (1.263,1.387):
+        cord([(-.157-.079*cos(i*pi/14),.175*sin(i*pi/14),z-.046*cos(i*pi/14))
+              for i in range(-7,8)],.007,shadow)
+    # Radio and webbing just below the reflective tape, seen on the walk inland.
+    round_body("Webbing",[(.956,.166,.224), (1.012,.169,.225)],bib)
+    box((-.167,.067,.968),(.083,.124,.157),p["black"],.016)
+    box((-.209,.067,.994),(.019,.097,.052),bib,.004)
+    tube((-.202,.118,1.021),(-.202,.132,1.197),.011,p["black"],8)
+    for i in range(3):
+        box((-.208,.068,.919+i*.017),(.015,.073,.007),p["iron"],0)
+    for i in range(4):
+        a = pi*.5*i
+        tube((.162*cos(a),.221*sin(a),.945),(.168*cos(a),.221*sin(a),1.027),.014,shadow,8)
     box((.163,0,1.065),(.02,.05,.552),shadow,.007)
     for z in (.867,1,1.133,1.268):
         tube((.171,0,z),(.185,0,z),.013,p["brass"],8)
@@ -483,31 +604,27 @@ def skipper(p):
             (1.116,.08,.074,-.012,.288*side),(1.143,.098,.087,-.011,.281*side),
             (1.293,.093,.082,0,.231*side),(1.346,.074,.074,0,.214*side),
             (1.374,.043,.047,0,.186*side)],coat,14)
-        for z0,z1,w,mat,x,y in [(.87,.93,.071,bib,.077,.286),(.928,.955,.081,shadow,.07,.288),
-                              (1.193,1.24,.098,p["ivory"],-.009,.257)]:
+        for z0,z1,w,mat,x,y in [(.87,.93,.075,bib,.077,.286),(.928,.955,.091,shadow,.07,.288),
+                              (1.193,1.24,.103,p["ivory"],-.006,.257)]:
             tube((x,side*(y+.009),z0),(x-.002,side*(y-.009),z1),w,mat,14,.003)
-        oval((.084,side*.283,.823),(.065,.05,.091),p["black"],12)
+        oval((.084,side*.283,.84),(.062,.045,.066),p["black"],12)
+        for j in range(4):
+            x = .044+j*.027
+            cord([(x,side*.296,.841),(x+.006,side*.292,.785),
+                  (x+.018,side*.268,.748+.012*abs(j-2))],.016,p["black"],8)
         oval((.134,side*.257,.849),(.032,.03,.047),bib,10,6)
         box((.139,side*.105,.934),(.038,.123,.149),shadow,.015)
         box((.156,side*.105,.979),(.031,.132,.061),coat,.013)
         oval((.175,side*.105,.973),(.009,.012,.012),p["brass"],8,4)
 
-    # Wind-red face, knitted watch cap, eyebrows and a full tapered beard.
-    oval((.014,0,1.567),(.144,.142,.182),skin,24,14)
-    oval((-.047,0,1.567),(.119,.151,.145),beard)
+    body = set(bpy.context.scene.objects)
+    face(p,skin,beard)
     round_body("Beard",[(1.35,.045,.049,.096),(1.387,.09,.098,.079),
                (1.449,.125,.139,.041),(1.505,.118,.148,.042),
                (1.553,.105,.141,.025)],beard)
     for side in (-1,1):
-        oval((.003,.14*side,1.562),(.041,.027,.056),skin,12)
-        oval((.094,.085*side,1.554),(.054,.039,.046),skin,12)
-        oval((.143,.054*side,1.602),(.017,.023,.028),p["ivory"],12)
-        oval((.158,.053*side,1.601),(.009,.014,.02),p["black"],12)
-        oval((.166,.05*side,1.609),(.003,.005,.006),p["ivory"],8,4)
-        cord([(.148,.026*side,1.635),(.143,.057*side,1.642),(.126,.084*side,1.636)],.011,beard)
-        oval((.153,.042*side,1.502),(.029,.055,.024),beard,12)
+        oval((.153,.042*side,1.503),(.025,.054,.021),beard,12)
     cord([(.158,-.051,1.483),(.17,0,1.467),(.158,.051,1.483)],.007,skin)
-    oval((.157,0,1.56),(.045,.035,.039),blush)
     round_body("Watch cap",[(1.657,.157,.158), (1.711,.154,.15),
                (1.756,.137,.134,-.012),(1.799,.083,.09,-.026),
                (1.818,.029,.028,-.046)],wool,24)
@@ -516,8 +633,9 @@ def skipper(p):
     for i in range(24):
         a = tau*i/24
         tube((.168*cos(a),.163*sin(a),1.655),(.164*cos(a),.158*sin(a),1.7),.0048,wool,6)
-    box((.171,0,1.676),(.009,.055,.037),p["cream"],.004)
+    box((.171,0,1.676),(.009,.055,.037),p["cream"],.002)
     box((.177,0,1.676),(.005,.023,.014),p["navy"],.001)
+    fit_head(body)
 
 
 def vendor(p, market):
@@ -562,16 +680,18 @@ def vendor(p, market):
                 tip = palm+Vector((0,.035*d,.148-.022*abs(d)))
                 tube(palm+Vector((0,.025*d,.036)),tip,.014,glove,8)
                 oval(tip,(.014,.014,.014),glove,8,5)
-    oval((.014,0,1.557),(.144,.142,.171),skin,24,14)
-    oval((-.055,0,1.58),(.116,.151,.147),hair)
-    for s in (-1,1):
-        oval((.003,.141*s,1.554),(.04,.027,.056),skin,12)
-        oval((.143,.054*s,1.598),(.017,.023,.027),p["ivory"],12)
-        oval((.158,.053*s,1.598),(.009,.014,.02),p["black"],12)
-        oval((.166,.05*s,1.607),(.003,.005,.006),p["ivory"],8,4)
-        cord([(.147,.024*s,1.631),(.143,.057*s,1.639),(.126,.083*s,1.628)],.01,hair)
-    oval((.152,0,1.553),(.035,.028,.03),skin)
-    cord([(.14,-.043,1.496),(.146,0,1.48),(.14,.043,1.496)],.006,hair)
+    if market:
+        box((.202,0,1.146),(.017,.165,.118),cloth,.008)
+        cord([(.214,-.08,1.201),(.214,0,1.181),(.214,.08,1.201)],.008,p["ivory"])
+    else:
+        box((.203,0,1.175),(.018,.139,.046),p["cream"],.006)
+        bar("Spanner",(.277,.199,1.1),(.277,.321,1.457),.043,.025,p["steel"],.006)
+        ring((.277,.196,1.088),"X",.037,.013,p["steel"],14)
+        cord([(.277,.327+.064*cos(a),1.488+.064*sin(a))
+              for a in (2.02+i*.32 for i in range(15))],.021,p["steel"],8)
+    body = set(bpy.context.scene.objects)
+    face(p,skin,hair)
+    cord([(.137,-.043,1.496),(.146,0,1.48),(.137,.043,1.496)],.005,hair)
     if market:
         # A knotted red kerchief, bun, gold hoops and a scalloped apron pocket.
         oval((-.167,0,1.666),(.101,.11,.109),hair)
@@ -585,8 +705,6 @@ def vendor(p, market):
         for i in range(12):
             a = i*tau/12
             oval((.158*cos(a),.162*sin(a),1.68),(.009,.009,.011),p["ivory"],8,4)
-        box((.202,0,1.146),(.017,.165,.118),cloth,.008)
-        cord([(.214,-.08,1.201),(.214,0,1.181),(.214,.08,1.201)],.008,p["ivory"])
     else:
         # Cap visor with raised welding goggles, moustache and open spanner.
         round_body("Peak",[(1.643,.161,.168),(1.724,.168,.174),
@@ -597,11 +715,7 @@ def vendor(p, market):
             tube((.119,s*.071,1.733),(.182,s*.071,1.733),.065,p["iron"],18,.007)
             tube((.18,s*.071,1.733),(.19,s*.071,1.733),.052,p["glass"],18)
             ring((.19,s*.071,1.733),"X",.052,.008,p["brass"],18)
-        box((.203,0,1.175),(.018,.139,.046),p["cream"],.006)
-        bar("Spanner",(.277,.199,1.1),(.277,.321,1.457),.043,.025,p["steel"],.006)
-        ring((.277,.196,1.088),"X",.037,.013,p["steel"],14)
-        cord([(.277,.327+.064*cos(a),1.488+.064*sin(a))
-              for a in (2.02+i*.32 for i in range(15))],.021,p["steel"],8)
+    fit_head(body)
 
 
 def leg(side,p):
@@ -617,8 +731,14 @@ def leg(side,p):
           (.31,.098,.092,.009),(.342,.104,.099,.011)],p["black"])
     turned("Boot rim",[(.31,.103,.099,.01),(.344,.109,.106,.011),
           (.353,.102,.098,.011)],p["orange"])
+    sole = paint("Vulcanised rubber", "30363a", .82)
     turned("Tread",[(.005,.153,.084,.055),(.017,.168,.095,.055),
-                   (.048,.169,.095,.055),(.061,.158,.088,.053)],p["iron"])
+                   (.048,.169,.095,.055),(.061,.158,.088,.053)],sole)
+    turned("Heel",[(.059,.098,.091,-.013),(.101,.091,.086,-.019),(.144,.079,.078,-.025)],sole)
+    turned("Boot piping",[(.269,.097,.091,.008),(.285,.098,.092,.009)],p["cream"])
+    box((.026,y+.094*side,-.212),(.135,.035,.157),p["dark"],.01)
+    box((.026,y+.116*side,-.159),(.149,.021,.054),p["navy"],.007)
+    tube((.026,y+.122*side,-.16),(.026,y+.135*side,-.16),.012,p["brass"],8)
     for x in (-.061,.003,.071,.138):
         box((x,y,-.849),(.036,.13,.022),p["black"],.005)
 
