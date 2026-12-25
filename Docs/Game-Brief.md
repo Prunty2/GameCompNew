@@ -361,3 +361,9 @@ The fixed step is 1/120 s. Forward speed is 11 m/s plus 2.5 per engine tier, rev
 | Hold | 38, 65 | Add two fish to the starting three |
 
 The Unreal save slot `TheSound1` uses schema 1. It validates the record length, version, money, days, gear, cargo capacity and rig progress. It stores the market clock in whole seconds, sales count, cargo, upgrades, shells, rig status and three accessibility settings. Loading starts the boat near Brindle. Trips, open counters, active fights and boost heat reset. Browser and desktop webview saves remain independent.
+
+### Living Sound overhaul
+
+Make the playable Mac voyage feel like piloting a displacement fishing boat on coastal water. Propeller thrust, rudder response, sideways drift, drag, stopping distance and low-speed manoeuvring should matter. Retain keyboard access, a practical way to stop at every buoy, and the complete route through both towns and the rig. Give the skipper meaningful repeat trade decisions beyond buying the two line upgrades and improve feedback during fights.
+
+Replace the uniform patterned surface treatment with material-specific PBR wear. Build a continuous submerged basin with shoals, channels and seabed detail, and use the same depth and shoreline information on the nautical chart. Waves should lift the hull and buoys. The bow should part the water, and displaced wake crests and aerated prop wash should follow the path travelled and settle after stopping. Preserve clear interaction prompts, legibility at 4:3, reduced camera motion and existing saves.

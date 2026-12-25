@@ -43,3 +43,17 @@ From the repository root the final checks were as follows.
 | `E2E_PORT=4274 npm run test:e2e -- -g 'a snapped line' --repeat-each=3 --workers=1` in an isolated export of origin/main at 1fcdaad | Same failure in all three runs. Browser source and tests were unchanged |
 
 The original design references are in the repository. The Enhance workflow guided Blender and Unreal review. Matching visual versions of Observe and Yoink were unavailable. HQ compared images directly and the independent inspector audited both passes. The native sound effects use a procedural mixer. The generated water recording could not be materialized locally and is absent from the build.
+
+## Living Sound overhaul • codex/living-sound
+
+HQ coordinates the follow-up to PR #147. Ownership below applies to this branch only. Each studio hands its changes to HQ for integration and commits.
+
+| Owner | Files and dependencies | Acceptance | Status |
+| --- | --- | --- | --- |
+| HQ | Marine surface, materials, runtime scene, camera, build and brief | Render sail, turn, calm, dive and rig on Metal and compare to original captures | In progress |
+| Navigation | Voyage sailing, helm dynamics and replay steering | Stable docking, reversing, braking, campaign replay | In progress |
+| Fisheries | Voyage trade, objectives and fights | Repeatable incentives, fight variety, tested save continuity | In progress |
+| Survey | Blender basin and shared coast/depth data | Detailed topography and connected underwater habitat | In progress |
+| Cartography | Helm UI using survey and voyage data | Navigable, readable chart and HUD at both sizes | In progress |
+| Shipyard | Blender ports, rig and vessel detail | Convincing silhouettes, materials, scale and fittings | In progress |
+| QA | Separate visual and playability review after integration | Repeat audit after corrections | Waiting for game build |
