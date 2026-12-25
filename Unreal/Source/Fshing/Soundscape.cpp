@@ -257,7 +257,7 @@ void FSoundscape::Update(UWorld* World, const Fshing::Voyage& V, float DeltaSeco
 
   const bool bFight = V.mode == Mode::Fight;
   Mixer->Motor = V.mode == Mode::Sail
-    ? static_cast<float>(std::min(1.0, std::abs(V.speed) / 18.0) + (V.boosting ? .16 : 0)) : -1.f;
+    ? static_cast<float>(std::min(1.0, V.groundSpeed() / 23.0 + .27 * std::abs(V.throttle)) + (V.boosting ? .16 : 0)) : -1.f;
   Mixer->Depth = V.mode == Mode::Dive || bFight
     ? .78f + .22f * static_cast<float>(std::clamp(V.hook.y / 5.5, 0.0, 1.0)) : 0.f;
   ReelTime = bFight && V.progress > LastProgress ? .065f : std::max(0.f, ReelTime - DeltaSeconds);

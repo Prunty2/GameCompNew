@@ -63,17 +63,25 @@ class VoyageReplay {
   }
 
   static void steer(Voyage& v, const Leg& leg) {
-    const Point goal = leg.task == Task::Moor ? ports[leg.target].mooring() : grounds[leg.target].pos;
+    const Point goal = leg.task == Task::Moor ? ports[leg.target].mooring() : v.buoyPosition(leg.target);
     const double x = goal.x - v.boat.x;
     const double y = goal.y - v.boat.y;
-    const double turn = std::remainder(std::atan2(y, x) * 180 / std::acos(-1.0) - v.yaw, 360.0);
-    const bool brake = std::hypot(x, y) <= 6.5 + v.speed * v.speed / 42;
-    if (brake && v.speed == 0) {
+    const double distance = std::hypot(x, y);
+    if (distance < 7.5 && v.groundSpeed() <= .05) {
       v.interact();
       return;
     }
-    v.update(step, {.forward = std::abs(turn) < 3 ? 1.0 : 0.0,
-                    .right = std::clamp(turn / 2, -1.0, 1.0), .boost = true, .reel = brake});
+    // Back along a short approach instead of pirouetting at anchor. Let the
+    // rudder centre and the yaw rate settle before arriving on the bearing.
+    const double bearing = std::atan2(y, x) * 180 / std::acos(-1.0);
+    const double angle = std::remainder(bearing - v.yaw, 360.0);
+    const bool astern = distance < 40 && std::abs(angle) > 125;
+    const double drive = astern ? -1 : 1;
+    const double turn = std::remainder(angle - (astern ? 180 : 0), 360.0);
+    const double error = drive * (turn - .25 * v.yawRate) - 4 * v.rudder;
+    const bool brake = distance <= 6.5 + v.stoppingDistance();
+    v.update(step, {.forward = drive, .right = std::abs(error) < 1.5 || brake ? 0 : std::copysign(1., error),
+                    .boost = distance > 30 && std::abs(turn) < 10, .reel = brake});
   }
 
   static bool walk(Voyage& v, Point target) {

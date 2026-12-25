@@ -89,20 +89,110 @@ void barriers() {
   board(v);
   hold(v, 600, {.forward = -1});
   assert(v.boat.x >= -85 && v.speed == 0);
-  hold(v, 80, {.forward = 1});
+  hold(v, 150, {.forward = 1});
   v.interact();
   assert(v.mode == Mode::Sail && v.cue == Cue::Denied);
   double closest = 100;
   for (int i = 0; i < 1200; ++i) {
     v.update(step, {.forward = 1, .boost = true});
-    closest = std::min(closest, distanceFrom(v.boat, grounds[0].pos));
+    closest = std::min(closest, distanceFrom(v.boat, v.buoyPosition(0)));
   }
-  assert(closest > 4.7 && closest < castRadius && v.boat.x > 0);
+  assert(closest >= 2.2 && closest < 2.5 && v.boat.x > 0 && std::abs(v.boat.y) < 1e-8);
+  assert(distanceFrom(grounds[0].pos, v.buoyPosition(0)) < .001);
   assert(!v.boosting || v.charge < 0.3);
   hold(v, 1500, {.forward = 1});
   assert(v.boat.x < 85 && v.charge == 1);
   v.interact();
   assert(v.mode == Mode::Walk && v.port == 1);
+}
+
+void handling() {
+  Voyage v;
+  v.boat = {-65, -60};
+  hold(v, 360, {.right = 1});
+  assert(v.rudder == 1 && v.yaw == 0 && v.yawRate == 0 && v.boat.x == -65);
+  hold(v, 30, {});
+  hold(v, 120, {.forward = 1});
+  assert(v.speed > 3 && v.speed < 4 && v.throttle == 1);
+  hold(v, 720, {.forward = 1});
+  assert(v.speed > 10.7 && v.speed < 11);
+  Voyage turning = v;
+  hold(turning, 120, {.forward = 1, .right = 1});
+  assert(turning.yaw > 20 && turning.yaw < 32 && turning.yawRate > 30);
+  assert(turning.speed < v.speed && turning.sway < -1);
+  const double bearing = turning.yaw;
+  hold(turning, 60, {.forward = 1});
+  assert(turning.rudder == 0 && turning.yaw > bearing + 8 && turning.yawRate < 12);
+  const double start = v.boat.x;
+  hold(v, 240, {});
+  assert(v.throttle == 0 && v.speed > 4 && v.boat.x > start + 14);
+  hold(v, 720, {.forward = -1});
+  assert(v.speed < -4 && v.speed > -5);
+  hold(v, 120, {.forward = -1, .right = 1});
+  assert(v.yaw < -12 && v.yawRate < 0); // Same helm, opposite sternway.
+}
+
+void braking() {
+  for (int tier = 0; tier <= 2; ++tier) {
+    for (bool boost : {false, true}) {
+      Voyage v;
+      v.boat = {-80, -65};
+      v.gear[2] = tier;
+      hold(v, 660, {.forward = 1, .boost = boost});
+      const double cruise = 11 + 2.5 * tier;
+      assert(boost ? v.speed > cruise * 1.30 : v.speed > cruise * .90 && v.speed <= cruise);
+      const double start = v.boat.x;
+      const double estimate = v.stoppingDistance();
+      assert(estimate > 7 && estimate < 22);
+      hold(v, 480, {.forward = 1, .boost = true, .reel = true});
+      assert(v.groundSpeed() == 0 && !v.boosting && v.throttle == 0);
+      assert(std::abs(estimate - (v.boat.x - start)) < .25);
+    }
+  }
+}
+
+void dockingAndBuoys() {
+  Voyage v;
+  v.speed = 3;
+  v.sway = 2;
+  v.interact();
+  assert(v.cue == Cue::Denied && v.mode == Mode::Sail);
+  v.sway = .8;
+  v.rudder = v.throttle = 1;
+  v.yawRate = 23;
+  v.interact();
+  assert(v.mode == Mode::Walk && v.groundSpeed() == 0 && v.yawRate == 0 && v.rudder == 0 && v.throttle == 0);
+  board(v);
+  v.boat = {-56, -2};
+  v.yaw = 90;
+  hold(v, 30, {.forward = 1, .right = -1});
+  assert(distanceFrom(v.buoyPosition(0), grounds[0].pos) > 2.1);
+  assert(distanceFrom(v.buoyPosition(0), v.boat) >= 2.2);
+  assert(v.nearbyGround() == 0 && v.action() == Action::Cast);
+  v.interact();
+  assert(v.mode == Mode::Dive && v.back());
+  assert(v.groundSpeed() == 0 && v.yawRate == 0 && v.rudder == 0 && v.throttle == 0);
+
+  // A glancing strike retains motion along the pier. Reverse must take
+  // the hull clear of the collision boundary without needing to spin.
+  v = {};
+  v.boat = {84.89, 4};
+  v.yaw = 30;
+  v.speed = 8;
+  v.update(step, {});
+  assert(v.boat.x <= 84.9 && v.boat.y > 4 && v.groundSpeed() > 3);
+  hold(v, 240, {.forward = -1});
+  assert(v.boat.x < 83 && v.speed < 0);
+
+  // Approach the inside corner of the rig diagonally and hit both faces
+  // in one step. Neither the pier nor the platform may swallow the hull.
+  v = {};
+  v.boat = ports[2].world({-4.11, 6.61});
+  v.yaw = 45;
+  v.speed = 4;
+  v.update(step, {});
+  const Point local = ports[2].local(v.boat);
+  assert(local.x <= -4.1 + 1e-8 && local.y >= 6.6 - 1e-8 && v.groundSpeed() == 0);
 }
 
 void commerce() {
@@ -193,6 +283,7 @@ void replay() {
   for (int i = 0; i < 180; ++i) a.update(1.0 / 30, helm);
   for (int i = 0; i < 864; ++i) b.update(1.0 / 144, helm);
   assert(a.boat.x == b.boat.x && a.boat.y == b.boat.y && a.charge == b.charge);
+  assert(a.speed == b.speed && a.sway == b.sway && a.yaw == b.yaw && a.yawRate == b.yawRate);
   const Point p = ports[2].local(ports[2].world({6, 1}));
   assert(distanceFrom(p, {6, 1}) < 1e-10);
 }
@@ -202,6 +293,9 @@ void replay() {
 int main() {
   fullVoyage();
   barriers();
+  handling();
+  braking();
+  dockingAndBuoys();
   commerce();
   gatesAndRecovery();
   midnightCast();

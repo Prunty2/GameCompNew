@@ -51,9 +51,9 @@ HQ coordinates the follow-up to PR #147. Ownership below applies to this branch 
 | Owner | Files and dependencies | Acceptance | Status |
 | --- | --- | --- | --- |
 | HQ | Marine surface, materials, runtime scene, camera, build and brief | Render sail, turn, calm, dive and rig on Metal and compare to original captures | In progress |
-| Navigation | Voyage sailing, helm dynamics and replay steering | Stable docking, reversing, braking, campaign replay | In progress |
-| Fisheries | Voyage trade, objectives and fights | Repeatable incentives, fight variety, tested save continuity | In progress |
-| Survey | Blender basin and shared coast/depth data | Detailed topography and connected underwater habitat | In progress |
-| Cartography | Helm UI using survey and voyage data | Navigable, readable chart and HUD at both sizes | In progress |
+| Navigation | Voyage sailing, helm dynamics and replay steering | Stable docking, reversing, braking, campaign replay | Passed. Base cruise stop 9.15 m. Sampled 1.44 million movement steps |
+| Fisheries | Voyage trade, objectives and fights | Repeatable incentives, fight variety, tested save continuity | Passed. 112 fight comparisons, 40 pricing days and the 153.94 s route |
+| Survey | Blender basin and shared coast/depth data | Detailed topography and connected underwater habitat | Rendered 493,000 triangles and verified surveyed depths |
+| Cartography | Helm UI using survey and voyage data | Navigable, readable chart and HUD at both sizes | Chart rendered at 1440 × 810 and 1152 × 864 |
 | Shipyard | Blender ports, rig and vessel detail | Convincing silhouettes, materials, scale and fittings | In progress |
-| QA | Separate visual and playability review after integration | Repeat audit after corrections | Waiting for game build |
+| QA | Separate visual and playability review after integration | Repeat audit after corrections | Pass one found four issues. Fixes applied for approach cues, shore occlusion, lure depth and buoy lift |

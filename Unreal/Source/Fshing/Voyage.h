@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <iterator>
 
 namespace Fshing {
 
@@ -60,15 +61,29 @@ struct Fish {
   bool facingRight = false;
 };
 
+// A town pays the bonus for every complete lot in the same sale.
+struct Order {
+  int kind;
+  int quantity;
+  int bonus;
+};
+
 using Save = std::array<int, 16>;
 
 struct Voyage {
   Mode mode = Mode::Sail;
   Point boat{-81, 0};
   double yaw = 0;
-  double speed = 0;
+  double speed = 0;   // Forward velocity, m/s. Negative when going astern.
+  double sway = 0;    // Starboard velocity, m/s.
+  double yawRate = 0; // Degrees per second toward starboard.
+  double rudder = 0;  // Signed fraction of full lock.
+  double throttle = 0; // Signed fraction of propeller thrust.
   double charge = 1;
   bool boosting = false;
+  double groundSpeed() const;
+  double stoppingDistance() const; // Metres under full braking, straight ahead.
+  Point buoyPosition(int index) const; // Deflected position of the tethered float.
   int port = 0; // Current port on foot.
   Point walker{-15, 0}; // Deck-local.
   double walkYaw = 0;   // Deck-local.
@@ -78,6 +93,8 @@ struct Voyage {
   std::array<Fish, 4> fish{};
   int hooked = -1; // Index into fish during Fight.
   bool running = false;
+  int pullSide = 0; // Fish direction during a run. Steer opposite to keep the line short.
+  double phaseLeft = 0; // Seconds until the next run or lull.
   double tension = 0;  // 0 to 1. A full bar breaks the line.
   double progress = 0; // 0 to 1. A full bar lands the fish.
 
@@ -105,7 +122,9 @@ struct Voyage {
   Point target() const; // World-space guidance for Sail and Walk.
   int nearbyPort() const;   // -1 outside docking radius.
   int nearbyGround() const; // -1 outside casting radius.
+  Order order(int harbor) const;
   int quote(int harbor, int kind) const;
+  int payout(int harbor, int kind) const; // Whole stack including complete order lots.
   int value(int harbor) const;
   int count() const;
   int capacity() const { return 3 + gear[3] * 2; }
@@ -114,18 +133,28 @@ struct Voyage {
   void load(const Save& data);
 
 private:
+  struct Mooring {
+    Point offset;
+    Point velocity;
+  };
+  std::array<Mooring, std::size(grounds)> buoys{};
+  void updateBuoys();
+  void stopBoat();
   double remainder = 0;
   bool overheated = false;
   int tide = 0;
   double fishTime = 0;
   double fightTime = 0;
-  Point bite;
+  int phaseIndex = 0;
+  double phaseDuration = 0;
+  double control = 0;
   Point hookOffset;
   void tick(Input input);
   void sail(Input input);
   void walk(Input input);
   void dive(Input input);
-  void fight(bool reel);
+  void beginPhase();
+  void fight(Input input);
   void trade();
   void buy();
   void winch();
