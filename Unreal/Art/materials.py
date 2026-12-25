@@ -89,6 +89,11 @@ float footprint = max(length(ddx(uv)),length(ddy(uv)));
 return .104 + .103*smoothstep(.048,.34,footprint)+.30*trail.a*extent;
 """, **params)
         output("SPECULAR", "return .255;")
+        # An ambient term for the multiple scattering lost in the one-layer
+        # approximation. Keep light in the water beneath the boat at noon.
+        output("EMISSIVE_COLOR", """
+return float3(.0024,.016,.022)*(.17+.83*sun);
+""", sun=node("ScalarParameter", -1250, 1030, parameter_name="Daylight", default_value=1.))
     elif name == "M_Foam":
         material.set_editor_property("blend_mode", u.BlendMode.BLEND_OPAQUE)
         output("BASE_COLOR", "return float3(.52,.76,.76);")

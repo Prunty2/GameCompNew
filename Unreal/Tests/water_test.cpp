@@ -48,6 +48,24 @@ int main() {
   assert(side > .015);
   assert(f.displacement(-200,0) == 0);
   assert(std::abs(f.displacement(f.x()+2.55,f.y()+.9)) > .02);
+  // Holding a heading and then coming about must leave the previous wake
+  // behind in world coordinates, independently of the render frame rate.
+  WakeField turning = f, slowFrames = f;
+  for (int i = 1; i <= 42; ++i) {
+    const double angle = i*.022;
+    const double radius = 9./(60*.022);
+    WakeField::Hull boat{p.x+radius*std::sin(angle),radius*(1-std::cos(angle)),
+                         angle*180/3.141592653589793,9.,1.};
+    turning.advance(boat,1./60);
+    if (i%2 == 0) slowFrames.advance(boat,1./30);
+  }
+  // This area is no longer behind the new heading.
+  for (const auto* track : {&turning,&slowFrames}) {
+    const int i = 160+int(std::round((13.5-track->x())/.15));
+    const int j = 160-int(std::round(track->y()/.15));
+    assert(track->at(i,j).foam > .25);
+  }
+  assert(std::abs(turning.displacement(19.,2.)-slowFrames.displacement(19.,2.)) < .01);
   p.yaw = 90;
   p.speed = p.thrust = 0;
   f.advance(p,0);
@@ -68,6 +86,10 @@ int main() {
   p.x += 60;
   f.advance(p,0);
   assert(measure(f).energy == 0);
+  WakeField anchored;
+  anchored.advance({0.,0.,0.,0.,0.,.75},.2);
+  auto moored = measure(anchored);
+  assert(moored.height > .001 && moored.height < .06 && moored.foam == 0);
   std::printf("Water passed. Peak %.3f m, outer crest %.3f m, residual energy %.5f%%\n",
     wash.height,side,100*settled.energy/wash.energy);
 }

@@ -135,7 +135,8 @@ void FHarborScene::Create(APlayerController* Player) {
   Key->SetAtmosphereSunLight(true);
   Key->ContactShadowLength = .04f;
   Key->SetDynamicShadowDistanceMovableLight(15300);
-  Key->SetLightSourceAngle(1.32f);
+  Key->SetLightSourceAngle(1.65f);
+  Key->SetShadowAmount(.81f);
   Key->RegisterComponent();
   Mist = Attach<UExponentialHeightFogComponent>(Set);
   Mist->RegisterComponent();
@@ -156,7 +157,9 @@ void FHarborScene::Create(APlayerController* Player) {
       Lamp(Set, Place(P.world({7.5, Y}), 3.58), FLinearColor(1,.65,.38), 135, 440);
     }
   }
-  RigLamp = Lamp(Set, Place(ports[2].world({5,0}), 3.5), FLinearColor::Red, 160, 580);
+  // A broad warm work light keeps the faceplate readable after sunset.
+  Lamp(Set, Place(ports[2].world({3.4,-1.6}), 4.38), FLinearColor(1,.71,.43), 1250, 690);
+  RigLamp = Lamp(Set, Place(ports[2].world({5.18,.76}), 2.64), FLinearColor::Red, 90, 245);
   Land.Add(Mesh(TEXT("Coast"), FVector::ZeroVector, 0, TEXT("M_Shore")));
   Trees();
   auto* Sea = Mesh(TEXT("Water"), FVector::ZeroVector, 0, TEXT("M_Sea"));
@@ -305,7 +308,7 @@ void FHarborScene::Update(const Fshing::Voyage& V, float Dt, bool Title, bool Re
   RigLamp->SetLightColor(V.rig ? FLinearColor(.08,1,.53) : FLinearColor(1,.17,.04));
   Crew(V, Dt);
   const FVector Origin = Place(V.boat);
-  Ocean.Update(V, Elapsed, Dt, Wet, Reduced, Boat, Float);
+  Ocean.Update(V, Elapsed, Dt, Sun, Wet, Reduced, Boat, Float);
   if (Title) {
     const double Arc = Reduced ? 0 : FMath::Sin(Elapsed*.13)*.12;
     CameraView(Origin + FVector(-590+Arc*700, 1470, 379), Origin + FVector(0,0,245), 54, Cut);
@@ -339,8 +342,14 @@ void FHarborScene::Update(const Fshing::Voyage& V, float Dt, bool Title, bool Re
     const FVector Foot = Place(P.world(V.walker), 1.5);
     const FVector Along = Heading(P.yaw).Vector();
     const double Alley = FMath::SmoothStep(6.,10., V.walker.x);
-    const double Back = 685 - Alley * 375;
-    CameraView(Foot - Along*Back + FVector(0,0,365 - Alley*125), Foot + Along*118 + FVector(0,0,185 - Alley*44), 70, Cut);
+    const double Distance = FVector2D(V.walker.x-6.,V.walker.y).Size();
+    const double Panel = V.port == 2 ? 1 - FMath::SmoothStep(2.,6.5,Distance) : 0.;
+    const double Shoulder = Panel*(1-FMath::SmoothStep(.8,2.4,Distance));
+    const FVector Across(-Along.Y,Along.X,0);
+    const double Back = 685 - Alley*375 - Panel*263 - Shoulder*84;
+    const FVector Eye = Foot - Along*Back + Across*(Panel*335+Shoulder*115) + FVector(0,0,365-Alley*125-Panel*87);
+    const FVector Aim = Foot + Along*(118-Panel*6) + FVector(0,0,185-Alley*44-Panel*58);
+    CameraView(Eye,Aim,70,Cut);
   }
   First = false;
   Previous = V.mode;

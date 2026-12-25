@@ -12,7 +12,7 @@ class UTexture2D;
 class FSeaSurface {
 public:
   void Create(UStaticMeshComponent* Surface, UInstancedStaticMeshComponent* Beads);
-  void Update(const Fshing::Voyage& V, float Seconds, float Dt, bool Submerged, bool Reduced,
+  void Update(const Fshing::Voyage& V, float Seconds, float Dt, float Sun, bool Submerged, bool Reduced,
               UStaticMeshComponent* Boat, UStaticMeshComponent* const* Buoys);
 private:
   void Upload();

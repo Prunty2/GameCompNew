@@ -32,7 +32,12 @@ void FSeaSurface::Upload() {
       const auto& A = Field.at(X,Y);
       const float Dx = D*(Field.at(FMath::Min(X+1,N-1),Y).h - Field.at(FMath::Max(X-1,0),Y).h);
       const float Dy = D*(Field.at(X,FMath::Min(Y+1,N-1)).h - Field.at(X,FMath::Max(Y-1,0)).h);
-      Pixels[Y*N+X] = FColor(Pack(2*A.h),Pack(Dx),Pack(Dy),uint8(255*A.foam));
+      // Illuminate the advancing outer crests independently of the
+      // longer-lived bubbles behind the propeller. Use the simulated height
+      // and vertical velocity so a turn never drags the shoulders with it.
+      const float Crest = .81f*FMath::SmoothStep(.012f,.079f,A.h)*
+        FMath::SmoothStep(-.009f,.004f,A.velocity);
+      Pixels[Y*N+X] = FColor(Pack(2*A.h),Pack(Dx),Pack(Dy),uint8(255*FMath::Max(A.foam,Crest)));
     }
   }
   // Both source and region must outlive this game-thread tick.
@@ -81,7 +86,7 @@ void FSeaSurface::Spray(const Fshing::Voyage& V, float Seconds, float Dt) {
   Drops->BatchUpdateInstancesTransforms(0,Poses,false,true,true);
 }
 
-void FSeaSurface::Update(const Fshing::Voyage& V, float Seconds, float Dt, bool Submerged,
+void FSeaSurface::Update(const Fshing::Voyage& V, float Seconds, float Dt, float Sun, bool Submerged,
                          bool Reduced, UStaticMeshComponent* Boat, UStaticMeshComponent* const* Buoys) {
   using namespace Fshing;
   Drops->SetVisibility(!Reduced && !Submerged && V.mode == Mode::Sail);
@@ -100,6 +105,7 @@ void FSeaSurface::Update(const Fshing::Voyage& V, float Seconds, float Dt, bool 
   if (Dt > 0 || !Uploaded) {
     Upload();
     Water->SetWorldLocation(FVector(Field.x()*100,Field.y()*100,0));
+    Sea->SetScalarParameterValue(TEXT("Daylight"),Sun);
     Sea->SetVectorParameterValue(TEXT("OceanOrigin"), FLinearColor(Field.x(),Field.y(),Seconds));
     Spray(V,Seconds,Dt);
   }

@@ -394,13 +394,15 @@ void FHelm::navigation(bool muted) {
     const int ground = sail ? v.nearbyGround() : -1;
     const bool castLocked = ground >= 0 && (v.count() >= v.capacity() ||
       grounds[ground].line > v.gear[0] || (ground == 3 && v.rig == 0));
-    const bool winchLocked = v.action() == Action::Winch && (v.gear[0] < 2 || v.rig == 1 || v.rig == 3);
+    const bool console = v.action() == Action::Winch;
+    const bool winchLocked = console && (v.gear[0] < 2 || v.rig == 1 || v.rig == 3);
     if (!brake && (castLocked || winchLocked)) {
       const double width = widthOf(prompt, 18) + 40;
-      panel((w - width) / 2, h - 143, width, 44);
-      label(prompt, w / 2, h - 121, 18, brass, .5);
+      const double row = console ? 139 : h-121;
+      panel((w - width) / 2, row - 22, width, 44);
+      label(prompt, w / 2, row, 18, brass, .5);
     } else {
-      command(brake ? TEXT("SPACE") : TEXT("E"), prompt, h - (sail ? 65 : 121), brass);
+      command(brake ? TEXT("SPACE") : TEXT("E"), prompt, console ? 139 : h - (sail ? 65 : 121), brass);
     }
   } else if (brake) {
     // Account for lateral slip before suggesting a stop on approach.
@@ -413,8 +415,9 @@ void FHelm::navigation(bool muted) {
     FString notice = nameOf(v.notice);
     if (v.cue == Cue::Land) notice = TEXT("Landed   /   ") + notice;
     const double width = FMath::Min(518., widthOf(notice, 18) + 40);
-    panel((w - width) / 2, h - 207, width, 44);
-    label(notice, w / 2, h - 185, 18, v.cue == Cue::Denied ? Signal : ivory, .5, width - 24);
+    const double row = !sail && v.port == 2 ? (v.cue == Cue::Complete ? 139 : 204) : h-185;
+    panel((w - width) / 2, row - 22, width, 44);
+    label(notice, w / 2, row, 18, v.cue == Cue::Denied ? Signal : ivory, .5, width - 24);
   }
 }
 
@@ -447,8 +450,9 @@ void FHelm::markers() {
   } else {
     // Local landmarks correspond to the counters and the end of the boarding pier.
     add(dock.world({-15, 0}), "Boat", 260);
-    if (v.port == 2) add(dock.world({6, 0}), "Winch", 360);
-    else {
+    if (v.port == 2) {
+      if (v.action() != Action::Winch) add(dock.world({6, 0}), "Winch", 360);
+    } else {
       for (double y : {-5., 5.}) {
         const Point stall = dock.world({6, y});
         if ((xy(stall) - origin).Size() > 16) {
