@@ -6,6 +6,8 @@ from random import Random
 import bpy
 from mathutils import Vector
 
+from survey import EXTENT, SPACING, Soundings, noise
+
 
 def fade(low, high, value):
     t = max(0., min(1., (value - low) / (high - low)))
@@ -22,6 +24,9 @@ class Landscape:
         self.indices = []
         self.slots = {}
         self.smooth_faces = 0
+        self.smooth = []
+        self.bend = {}
+        self.chart = None
 
     def point(self, xyz):
         self.vertices.append(xyz)
@@ -30,6 +35,16 @@ class Landscape:
     def face(self, colour, *indices):
         self.faces.append(indices)
         self.indices.append(self.slots.setdefault(colour, len(self.slots)))
+
+    def terrain(self, colour, *indices):
+        self.smooth.append(len(self.faces))
+        self.face(colour, *indices)
+        if self.chart:
+            self.chart.project([self.vertices[i] for i in indices])
+
+    def foliage(self, colour, *indices):
+        self.smooth.append(len(self.faces))
+        self.face(colour, *indices)
 
     def strip(self, bottom, top, colour):
         for i in range(len(bottom)):
@@ -51,6 +66,14 @@ class Landscape:
         mesh.polygons.foreach_set("material_index", self.indices)
         for i in range(self.smooth_faces):
             mesh.polygons[i].use_smooth = True
+        for i in self.smooth:
+            mesh.polygons[i].use_smooth = True
+        if self.bend:
+            # Root weights travel with the mesh, so sand, rock and the foot
+            # of every blade stay put when the current changes direction.
+            attr = mesh.attributes.new("current", "FLOAT", "POINT")
+            for i, bend in self.bend.items():
+                attr.data[i].value = bend
         mesh.update()
         bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))
         bpy.context.view_layer.update()
@@ -63,8 +86,8 @@ SLATE = (("183445", "305366", "50827a"), ("162e41", "334b59", "628077"),
          ("193349", "385164", "587379"), ("20394a", "3f5962", "6b856b"))
 
 
-def rock(scene, p, rx, ry, height, colours, sides=6, spire=False):
-    """Fractured block, embedded by its lower third. Long joint faces on sea stacks."""
+def rock(scene, p, rx, ry, height, colours, sides=6):
+    """Partly buried cobble in the underwater beds."""
     rng = scene.rng
     x, y, z = p
     angle = rng.random() * tau
@@ -75,10 +98,7 @@ def rock(scene, p, rx, ry, height, colours, sides=6, spire=False):
         a = angle + (i + rng.uniform(-.18, .18)) * tau / sides
         radius = rng.uniform(.79, 1.18)
         corners.append((radius * cos(a), radius * sin(a), rng.uniform(-.12, .08)))
-    if spire:
-        rings = ((-.28, 1.), (.22, .86), (.27, .67), (.75, .56), (.92, .42), (1., .25))
-    else:
-        rings = ((-.67, .83), (.4, 1.), (.96, .64))
+    rings = ((-.67, .83), (.4, 1.), (.96, .64))
     for k, (level, scale) in enumerate(rings):
         ring = []
         for u, v, chip in corners:
@@ -89,8 +109,6 @@ def rock(scene, p, rx, ry, height, colours, sides=6, spire=False):
         if k:
             for i in range(sides):
                 colour = colours[0 if k == 1 else 1]
-                if spire and k == 3:
-                    colour = rng.choice(colours[:2])
                 scene.face(colour, prev[i-1], prev[i], ring[i], ring[i-1])
         prev = ring
     scene.face(colours[2], *ring)
@@ -107,6 +125,47 @@ def chip(scene, p, radius, colour):
         scene.face(colour, ring[i-1], ring[i], tip)
 
 
+def outcrop(scene, p, rx, ry, height, sides=7, layers=1):
+    """Frost-split sedimentary ledges. The same bedding dips through each slab."""
+    rng = scene.rng
+    x, y, z = p
+    angle = rng.uniform(-.24, .24) + .34 * sin(x * .042 + y * .061)
+    drift = rng.uniform(-.43, .39)
+    palette = rng.choice(SHALE)
+    # Preserve long edges and break up the ends. The little ledges extend
+    # past the layer below and catch the grazing light on a chamfer.
+    corners = []
+    for i in range(sides):
+        a = (i + rng.uniform(-.22, .22)) * tau / sides
+        scale = rng.uniform(.73, 1.13) / max(.7, abs(cos(a)), abs(sin(a)))
+        u, v = scale * cos(a), scale * sin(a)
+        corners.append((u*cos(angle) - v*sin(angle), u*sin(angle) + v*cos(angle),
+                        rng.uniform(-.157, .127)))
+    prev = []
+    joint = [0] + [(i + .27*noise(x + i, y)) / layers for i in range(1, layers)] + [1]
+    for k in range(layers):
+        width = rng.uniform(.83, 1.05) * (1 - .46 * k / layers)
+        base = joint[k]
+        bands = ((-.71, .96), (.51, .91), (.97, .53))
+        if layers > 1:
+            bands = ((-.25 if k == 0 else -.04, .90), (.12, 1.08), (.81, .95), (.98, .78))
+        for j, (h, reach) in enumerate(bands):
+            level = base + h * (joint[k + 1] - base)
+            ring = []
+            for u, v, nick in corners:
+                r = width * reach * rng.uniform(.96, 1.04)
+                dz = (.31*u + .16*v + nick) * min(rx, height * .73)
+                ring.append(scene.point((x + rx * (u*r + drift*level), y + ry * (v*r + .11*level),
+                                         z + height*level + dz + rng.uniform(-.044, .056)*rx)))
+            if prev:
+                for i in range(sides):
+                    shade = palette[0 if j == 0 or (j == 1 and k == 0) else 1]
+                    scene.terrain(shade, prev[i-1], prev[i], ring[i], ring[i-1])
+            prev = ring
+    scene.face(palette[2], *prev)
+    scene.chart.project([scene.vertices[i] for i in prev])
+
+
 # Needles move from blue-black in the notches to lichen-green at the crown.
 FIRS = (("19383b", "285144", "42654c"), ("1c363d", "2d4c4a", "416458"),
         ("203e3a", "365746", "617342"), ("253e41", "34534b", "547057"),
@@ -118,40 +177,56 @@ MIST = (("3c555e", "486463", "54726c"), ("415761", "47626a", "567078"),
 def fir(scene, p, height, detail):
     rng = scene.rng
     x, y, z = p
-    radius = height * rng.uniform(.116, .234)
-    wind = rng.uniform(-.07, .07) * height
+    radius = height * rng.uniform(.153, .252)
+    wind = rng.uniform(-.035, .042) * height
     phase = rng.random() * tau
     shades = rng.choice(MIST if detail == 0 else FIRS)
+    # A narrow leader still reads at the far ridge. Nearer trees carry
+    # separate drooping, folded boughs spiralling up the trunk.
+    start = (-.09, -.03, rng.uniform(.14, .23))[detail]
     if detail == 2:
-        # High, broken skirts on the closest trees let trunks show against the sky.
-        trunk = [scene.point((x + .096 * radius * cos(i * pi / 2),
-                              y + .096 * radius * sin(i * pi / 2), z - .14 * height))
+        trunk = [scene.point((x + .096*radius*cos(i*pi/2),
+                              y + .096*radius*sin(i*pi/2), z - .14*height))
                  for i in range(4)]
-        tip = scene.point((x + wind * .7, y, z + .69 * height))
+        tip = scene.point((x + wind*.8, y, z + .89*height))
         for i in range(4):
-            scene.face("503f35", trunk[i-1], trunk[i], tip)
-    tiers, sides = ((2, 4), (4, 7), (5, 12))[detail]
-    start = (-.1, -.06, rng.uniform(.13, .28))[detail]
-    for k in range(tiers):
-        t = k / tiers
-        base = start + (.84 - start) * t
-        peak = min(1., base + (1. - base) * .23 + 1.12 / tiers)
-        width = radius * (1 - .83 * t) * rng.uniform(.81, 1.27)
-        phase += 2.4
+            scene.face("504337", trunk[i-1], trunk[i], tip)
+    n = (4, 6, 8)[detail]
+    for t, width in ((start, (.75, .38, .42)[detail]), (.54, (.44, .31, .31)[detail])):
         ring = []
-        for i in range(sides):
-            a = phase + i * tau / sides
-            r = width * rng.uniform(.71, 1.28)
-            if detail and i % 2:
-                r *= .57 if detail == 2 else .83
-            ring.append(scene.point((x + wind * base + r * cos(a), y + r * sin(a),
-                                     z + base * height + (.7 * width - r) * .49)))
-        tip = scene.point((x + wind * peak, y, z + height * peak))
-        shade = shades[min(2, int(t * 3))]
-        for i in range(sides):
-            scene.face(shade, ring[i-1], ring[i], tip)
+        for i in range(n):
+            a = phase + i*tau/n
+            r = radius * width * rng.uniform(.78, 1.14)
+            ring.append(scene.point((x + wind*t + r*cos(a), y + r*sin(a),
+                                     z + height*(t + rng.uniform(-.043, .04)))))
+        if t == .54:
+            for i in range(n):
+                scene.foliage(shades[0], prev[i-1], prev[i], ring[i], ring[i-1])
+        prev = ring
+    tip = scene.point((x + wind, y, z + height))
+    for i in range(n):
+        scene.foliage(shades[1], ring[i-1], ring[i], tip)
+    count = (4, 18, 31)[detail]
+    for k in range(count):
+        phase += 2.4 + rng.uniform(-.29, .31)
+        u, v = cos(phase), sin(phase)
+        fraction = (k + rng.random()) / count
+        t = start + (.955 - start)*fraction
+        r = radius * (1 - .8*fraction) * rng.uniform(.75, 1.23)
+        cx, cz = x + wind*t, z + t*height
+        w = r * rng.uniform(.37, .54)
+        rise = min(.98-t, rng.uniform(.125, .267)) * height
+        top = scene.point((cx + wind*.085, y, cz + rise))
+        left = scene.point((cx + .49*r*u + v*w, y + .49*r*v - u*w, cz - w*.39))
+        right = scene.point((cx + .65*r*u - v*w, y + .65*r*v + u*w, cz - w*.28))
+        end = scene.point((cx + r*u, y + r*v, cz + r * rng.uniform(-.46, .06)))
+        shade = shades[min(2, int(2.43*fraction + rng.uniform(.08, .67)))]
+        scene.foliage(shade, top, left, end)
+        scene.foliage(shade, top, end, right)
         if detail == 2:
-            scene.face(shades[0], *reversed(ring))
+            low = scene.point((cx, y, cz - .33*w))
+            scene.foliage(shades[0], low, end, left)
+            scene.foliage(shades[0], low, right, end)
 
 
 def triangle_point(scene, a, b, c):
@@ -177,7 +252,7 @@ def ranges(scene):
             t = a + layer * 2.38
             north = fade(.52, .94, sin(a))
             wave = .49 + .19 * sin(7*t) + .15 * cos(11*t) + .11 * sin(18*t)
-            crag = .14 * abs(sin(39*t)) + .049 * cos(63*t) + rng.uniform(-.04, .04)
+            crag = .10 * abs(noise(28*cos(t), 28*sin(t))) + .061 * noise(55*cos(t), 55*sin(t))
             summit = radius * (.078 + (.27 - .096 * layer) * (wave + crag))
             summit *= 1 - north * .76
             centre = radius + 24 * cos(6*t) + 21 * sin(4*t) + 152 * north
@@ -192,11 +267,11 @@ def ranges(scene):
             for j in range(1, len(row)):
                 a, b, c, d = last[j-1], last[j], row[j], row[j-1]
                 height = scene.vertices[c][2]
-                tone = min(4, int(max(0., height / radius * 10 + rng.uniform(0, .88))))
-                scene.face(shades[tone], a, b, c)
-                scene.face(shades[tone], a, c, d)
+                tone = min(4, int(max(0., height / radius * 10 + rng.uniform(.16, .50))))
+                scene.terrain(shades[tone], a, b, c)
+                scene.terrain(shades[tone], a, c, d)
                 if layer and 2 <= j <= 6 and height > 12:
-                    for _ in range(rng.randint(1, 3)):
+                    for _ in range(rng.randint(0, 2)):
                         p = triangle_point(scene, a, c, rng.choice((b, d)))
                         fir(scene, p, rng.uniform(6., 15.), 0)
 
@@ -204,17 +279,17 @@ def ranges(scene):
 # From the west headland around the southern bay to the east headland.
 # X, Y, height of the first bluff, beach fraction. Shoal sand sweeps up the west.
 COASTLINE = (
-    (-241, 234, 0, 0), (-186, 166, 15, .2), (-137, 114, 23, .1),
-    (-110, 89, 9, .3), (-116, 66, 3, 1), (-111, 40, 5, .8),
-    (-125, 25, 1, 1), (-129, 11, 1, 1), (-127, -13, 1, 1),
+    (-241, 234, 0, 0), (-176, 166, 15, .2), (-125, 115, 23, .1),
+    (-110, 89, 9, .3), (-130, 66, 3, 1), (-111, 40, 5, .8),
+    (-119, 25, 1, 1), (-117, 11, 1, 1), (-116, -13, 1, 1),
     (-123, -24, 3, .75), (-108, -34, 8, .1), (-115, -53, 14, .25),
     (-131, -91, 5, 1), (-118, -107, 3, 1), (-87, -111, 15, .35),
     (-66, -119, 23, 0), (-42, -108, 9, .1), (-19, -98, 4, .55),
-    (10, -110, 1, 1), (38, -107, 2, 1), (54, -99, 5, .5),
+    (10, -122, 1, 1), (38, -116, 2, 1), (54, -99, 5, .5),
     (78, -101, 12, .1), (119, -119, 19, .15), (122, -81, 25, 0),
-    (106, -51, 11, .07), (116, -39, 7, .46), (125, -22, 3, .65),
-    (129, -12, 1, .8), (127, 18, 1, 1), (124, 30, 1, .6),
-    (110, 44, 11, .18), (118, 69, 22, 0), (113, 95, 17, 0),
+    (111, -51, 11, .07), (116, -39, 7, .46), (125, -22, 3, .65),
+    (116, -12, 1, .8), (117, 18, 1, 1), (124, 30, 1, .6),
+    (110, 44, 11, .18), (127, 69, 22, 0), (113, 95, 17, 0),
     (129, 126, 7, .5), (162, 163, 13, .1), (220, 234, 0, .1),
 )
 
@@ -232,7 +307,134 @@ def shore_profile():
         for i in range(steps):
             t = i / steps
             u = fade(0, 1, t)
-            yield a + (b-a) * t, r + (s-r) * u, h + (k-h) * u, sand + (beach-sand) * u
+            angle = a + (b-a) * t
+            x, y = cos(angle), sin(angle)
+            erosion = 3.1*noise(19*x, 19*y) + 1.47*noise(38*x, 38*y) + .84*noise(77*x, 77*y)
+            yield angle, r + (s-r) * u + erosion, h + (k-h) * u, sand + (beach-sand) * u
+
+
+def seabanks(scene):
+    # The 2 m sailing survey is one uninterrupted surface. Its staggered
+    # shallow shoulders meet the foot of the bluffs and continue under sand.
+    tones = ("dac895", "d9c795", "d2c192", "c7bc90", "beb68c", "aca989",
+             "999e80", "889278", "788577", "6d7d74", "677773", "606f70")
+    margin = EXTENT + 16
+    points = list(range(-margin, margin + 1, SPACING))
+    for j, y in enumerate(points):
+        row = []
+        for i, x in enumerate(points):
+            z = scene.chart.bottom(x, y)
+            scene.chart.height[x, y] = z
+            row.append(scene.point((x, y, z)))
+            if i and j:
+                drift = 1.1 * noise(x / 9, y / 8) + .57 * noise(x / 4.85, y / 3.57)
+                value = max(0, min(len(tones)-1, round(-z - 1.5 + drift)))
+                scene.face(tones[value], last[i-1], last[i], row[i], row[i-1])
+        last = row
+    scene.smooth_faces = len(scene.faces)
+
+
+def eelgrass(scene, p, length, palette):
+    """Folded sea-grass blades bowed in the prevailing current."""
+    rng = scene.rng
+    x, y, z = p
+    for i in range(rng.randint(5, 8)):
+        phase = i * 2.4 + rng.uniform(-.46, .46)
+        u, v = cos(phase), sin(phase)
+        h = length * rng.uniform(.52, 1.)
+        reach = rng.uniform(.26, .68)
+        width = rng.uniform(.048, .096) * h
+        for j, (f, span) in enumerate(((0, .6), (.52, 1.), (.87, .65))):
+            cx = x + h * (.41*f*f + u*(.083 + reach*f))
+            cy = y + h * (v * (.083 + reach*f) + .1*f*f)
+            cz = z - .08 + h*f
+            a = scene.point((cx + v*width*span, cy - u*width*span, cz))
+            b = scene.point((cx - v*width*span, cy + u*width*span, cz))
+            c = scene.point((cx + u*.45*width, cy + v*.45*width, cz))
+            for vertex in (a,b,c):
+                scene.bend[vertex] = h*f*f
+            if j:
+                scene.foliage(palette[j-1], a, c, mid, left)
+                scene.foliage(palette[j], c, b, right, mid)
+            left, right, mid = a, b, c
+        tip = scene.point((cx + h*(.18 + u*.09), cy + h*v*.16, z + h))
+        scene.bend[tip] = h
+        scene.foliage(palette[2], tip, mid, left)
+        scene.foliage(palette[2], tip, right, mid)
+
+
+def snag(scene, p, length, phase):
+    """Bare, waterlogged hardwoods lie among the west-bank shell beds."""
+    rng = scene.rng
+
+    def limb(base, tip, radius):
+        direction = (tip - base).normalized()
+        u = direction.cross(Vector((0, 0, 1))).normalized()
+        v = direction.cross(u)
+        for k, t in enumerate((0, .37, .89, 1)):
+            width = radius * (1.1 - .72*t)
+            centre = base.lerp(tip, t) + u * width * rng.uniform(-.68, .68)
+            ring = [scene.point(centre + width*(u*cos(a) + v*sin(a)))
+                    for a in (tau*i/6 for i in range(6))]
+            if k:
+                scene.strip(prev, ring, "655843" if k < 3 else "847055")
+            prev = ring
+        scene.face("b49b71", *ring)
+
+    base = Vector(p) - Vector((0, 0, .08))
+    tip = base + Vector((length*cos(phase), length*sin(phase), .38))
+    limb(base, tip, .073 * length)
+    for i in range(5):
+        start = base.lerp(tip, rng.uniform(.12, .82))
+        angle = phase + (-1 if i%2 else 1) * rng.uniform(.48, 2.1)
+        reach = length * rng.uniform(.19, .44)
+        limb(start, start + Vector((reach*cos(angle), reach*sin(angle), rng.uniform(.14, .38))),
+             .028 * length)
+
+
+def habitats(scene):
+    """Submerged patches from Brindle to the rig, separate from the dive set."""
+    rng = scene.rng
+    beds = scene.chart.height
+
+    def root(x, y):
+        i, j = int(x//SPACING) * SPACING, int(y//SPACING) * SPACING
+        u, v = (x - i) / SPACING, (y - j) / SPACING
+        a = (1-u)*beds[i, j] + u*beds[i + SPACING, j]
+        b = (1-u)*beds[i, j + SPACING] + u*beds[i + SPACING, j + SPACING]
+        return x, y, (1-v)*a + v*b
+
+    beds_of_grass = (("384725", "69834a", "979d5e"), ("204036", "426a4f", "78a16a"),
+                     ("373d21", "776a37", "baa459"), ("214439", "316856", "559370"))
+    ballast = (("45473b", "736e54", "a7a481"), ("2d403e", "52635b", "758079"),
+               ("5f5748", "7f7c69", "b5ac8c"), ("354041", "5f6a66", "829483"))
+    sites = ((-84, 0, 21, 16), (-56, 0, 18, 12), (0, -38, 19, 13), (60, 30, 15, 16),
+             (86, 5, 18, 19), (20, 70, 14, 12), (20, 97, 20, 16), (-48, 66, 24, 9))
+    for index, (cx, cy, wide, deep) in enumerate(sites):
+        for k in range(17):
+            a = k*2.4 + rng.uniform(-.44, .44)
+            r = rng.uniform(.18, 1.05)
+            x, y = cx + r*wide*cos(a), cy + r*deep*sin(a)
+            palette = rng.choice(beds_of_grass)
+            tint = rng.choice(ballast)
+            for j in range(rng.randint(3, 7)):
+                p = root(x + rng.uniform(-1.75, 1.75), y + rng.uniform(-1.32, 1.32))
+                size = rng.uniform(.33, 1.54)
+                height = min(size * rng.uniform(.23, .74), (-p[2] - 1.2)*.67)
+                if height > .12:
+                    rock(scene, p, size, size*.77, height, tint, 7)
+            for j in range(15):
+                p = root(x + rng.uniform(-2.5, 2.5), y + rng.uniform(-1.7, 1.7))
+                chip(scene, p, rng.uniform(.053, .255), rng.choice(("8b8572", "d1c29a", "777460")))
+            for j in range(rng.randint(4, 9)):
+                p = root(x + rng.uniform(-2.9, 2.9), y + rng.uniform(-1.7, 1.7))
+                height = min(-p[2] - 1.01, rng.uniform(.57, 1.96))
+                if height > .25:
+                    eelgrass(scene, p, height, palette)
+            if index in (1, 2) and k % 3 == 0:
+                snag(scene, root(x, y), rng.uniform(1.83, 3.45), a)
+            if index == 3 and k % 2:
+                sponge(scene, root(x, y), rng.uniform(.29, .68))
 
 
 def dock_clearance(x, y):
@@ -246,11 +448,10 @@ def hillside(scene):
     for a, radius, bluff, sand in shore_profile():
         row = []
         cut = sin(58*a) + .61 * cos(91*a) + .32 * sin(187*a)
-        radius += cut * 1.45
         for j, dist in enumerate(depths):
             r = radius + dist + rng.uniform(-.27, .27)
             x, y = r * cos(a), 17 + r * sin(a)
-            shelves = 1. + .19 * cos(28*a) + .116 * cut + rng.uniform(-.12, .12)
+            shelves = 1. + .14 * cos(28*a) + .08 * cut + .091*noise(x/8, y/8)
             ramp = fade(0, 6 + sand * 17, dist)
             h = (bluff * shelves * ramp + min(1.5, dist * (.4 - .25 * sand)))
             h += fade(8, 69, dist) * (15 + 11 * sin(9*a) + 6 * cos(17*a) + 3 * cut)
@@ -284,26 +485,26 @@ def hillside(scene):
                     tones = ("3e5852", "4d635a", "445c59")
                 else:
                     tones = ("505d3c", "626c43", "626b4c", "45583f")
-                scene.face(rng.choice(tones), *triangle)
+                scene.terrain(rng.choice(tones), *triangle)
                 if dock_clearance(x, y) < 4 or z < -.7 or y > 196:
                     continue
-                if j <= 8 and rng.random() < (.13 if beach else .55) and (steep < 1.27 or z < 1.8):
-                    size = rng.uniform(.35, 1.55) if beach else rng.uniform(1.15, 3.6)
-                    rock(scene, p, size, size * rng.uniform(.6, 1.3),
-                         size * rng.uniform(.36, 1.37), rng.choice(SHALE))
+                if j <= 8 and rng.random() < (.105 if beach else .46) and (steep < 1.27 or z < 1.8):
+                    size = rng.uniform(.35, 1.55) if beach else rng.uniform(.76, 3.6)
+                    outcrop(scene, p, size, size * rng.uniform(.45, 1.23),
+                            size * rng.uniform(.30, .94))
                 if (beach or j == 6) and 3 <= j <= 7 and steep < .77:
                     grass_banks.append(triangle)
                 if beach and j <= 6 and rng.random() < .62:
-                    for _ in range(5):
+                    for _ in range(4):
                         chip(scene, triangle_point(scene, *triangle),
                              rng.uniform(.09, .51), rng.choice(("967851", "7e7463", "bea577")))
                 if z < .9 or beach or j < 5 or j > 15 or steep > 1.34:
                     continue
                 grove = sin(.139*x + .057*y) + cos(.22*y) + sin(.28*x - .07*y)
-                if rng.random() > .56 + .24 * grove:
+                if rng.random() > .49 + .27 * grove:
                     continue
                 detail = 2 if j < 9 else (1 if j < 14 else 0)
-                fir(scene, p, rng.uniform(5., 14.) * (1 if detail == 2 else 1.24), detail)
+                fir(scene, p, rng.uniform(5.3, 12.8) * (1 if detail == 2 else 1.16), detail)
     for _ in range(580):
         a, b, c = rng.choice(grass_banks)
         x, y, z = triangle_point(scene, a, b, c)
@@ -328,16 +529,31 @@ def stacks(scene):
     rng = scene.rng
     for x, y, height, radius in (
             (117, 81, 37, 8.7), (111, 86, 24, 5.), (112, 76, 16, 4.3),
-            (109, 99, 12, 3.), (109, 106, 6, 3.), (-72, -103, 21, 6.8),
-            (-83, -105, 31, 7.8), (-90, -110, 17, 6.), (-67, -98, 12, 4.1),
+            (109, 99, 12, 3.), (109, 106, 6, 3.), (-72, -106, 21, 6.8),
+            (-83, -105, 31, 7.8), (-90, -110, 17, 6.), (-67, -103, 12, 4.1),
             (-115, 94, 19, 6.), (-112, 100, 12, 4.)):
-        rock(scene, (x, y, -1), radius, radius * .81, height, rng.choice(SHALE), 9, True)
-        for _ in range(9):
+        outcrop(scene, (x, y, -1), radius, radius * .81, height, 11, max(4, round(height*.25)))
+        for _ in range(8):
             a = rng.random() * tau
             r = rng.uniform(.54, 1.22) * radius
             size = radius * rng.uniform(.21, .52)
-            rock(scene, (x + r*cos(a), y + r*sin(a), -.8), size, size * .73,
-                 height * rng.uniform(.19, .77), rng.choice(SHALE), 6, True)
+            outcrop(scene, (x + r*cos(a), y + r*sin(a), -.8), size, size * .76,
+                    height * rng.uniform(.19, .68), 7, rng.randint(2, 4))
+
+
+def cliff_debris(scene):
+    """Angular scree breaks up the waterline below the jointed headlands."""
+    rng = scene.rng
+    for a, radius, bluff, sand in shore_profile():
+        if bluff < 7 or sand > .28 or radius > 190:
+            continue
+        for _ in range(rng.randint(2, 6)):
+            r = radius - rng.uniform(.5, 5.)
+            x, y = r*cos(a), 17 + r*sin(a)
+            if abs(x) < 107 and y > -97:
+                continue
+            size = rng.uniform(.37, 1.59)
+            outcrop(scene, (x, y, -.31), size, size * .81, size * rng.uniform(.5, 1.7), 6)
 
 
 # The field of view opens out from (-8, 0, -3). Frame the cast between two
@@ -547,9 +763,14 @@ def seabed(scene):
 def build(name):
     scene = Landscape(147)
     if name == "Coast":
+        scene.chart = Soundings(shore_profile())
+        seabanks(scene)
         ranges(scene)
         hillside(scene)
         stacks(scene)
+        habitats(scene)
+        cliff_debris(scene)
+        scene.chart.header()
     elif name == "Seabed":
         seabed(scene)
     else:

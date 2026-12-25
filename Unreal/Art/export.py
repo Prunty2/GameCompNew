@@ -51,6 +51,9 @@ def write(name):
         start = len(pos) // POSITION.size
         for vert in mesh.vertices:
             pos.extend(POSITION.pack(*((world @ vert.co) * 100)))
+        # The unlit emission channel is free on Coast. Retain per-corner
+        # blade flexibility in that channel without widening the bake format.
+        bend = mesh.attributes.get("current") if name == "Coast" else None
         split = mesh.corner_normals
         # Numeric XYZ is preserved, Unreal's front face winding is opposite Blender's.
         order = (0, 2, 1) if world.to_3x3().determinant() > 0 else (0, 1, 2)
@@ -60,7 +63,8 @@ def write(name):
             props = slots[min(tri.material_index, len(slots) - 1)]
             for k in order:
                 n = (normals @ split[tri.loops[k]].vector).normalized()
-                corners.extend(CORNER.pack(start + tri.vertices[k], *n, *props))
+                channels = (*props[:-1], bend.data[tri.vertices[k]].value) if bend else props
+                corners.extend(CORNER.pack(start + tri.vertices[k], *n, *channels))
         obj.to_mesh_clear()
     count, tris = len(pos) // POSITION.size, len(corners) // (3 * CORNER.size)
     if not count or not tris:

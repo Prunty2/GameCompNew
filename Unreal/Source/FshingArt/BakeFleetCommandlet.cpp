@@ -95,17 +95,23 @@ int32 UBakeFleetCommandlet::Main(const FString& Params) {
   const FString Root = FPaths::ProjectDir() / TEXT("Art/Build");
   FString Filter;
   FParse::Value(*Params, TEXT("Only="), Filter);
+  TArray<FString> Requested;
+  Filter.ParseIntoArray(Requested, TEXT("+"), true);
   TArray<FString> Files;
   IFileManager::Get().FindFiles(Files, *(Root / TEXT("*.mesh")), true, false);
   int32 Done = 0;
   for (const FString& File : Files) {
-    if (!Filter.IsEmpty() && Filter != FPaths::GetBaseFilename(File)) continue;
+    if (!Requested.IsEmpty() && !Requested.Contains(FPaths::GetBaseFilename(File))) continue;
     if (!Bake(Root / File)) {
       UE_LOG(LogTemp, Error, TEXT("Failed importing %s"), *File);
       return 1;
     }
     ++Done;
     CollectGarbage(RF_NoFlags);
+  }
+  if (!Requested.IsEmpty() && Done != Requested.Num()) {
+    UE_LOG(LogTemp, Error, TEXT("Expected %d meshes but baked %d in %s"), Requested.Num(), Done, *Filter);
+    return 1;
   }
   return Done > 0 ? 0 : 1;
 }

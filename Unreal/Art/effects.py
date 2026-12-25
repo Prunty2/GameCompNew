@@ -1,6 +1,6 @@
-"""Graded water grid, curved wake strips, fine fishing line and air beads."""
+"""Adaptive water grid, spray, fine fishing line and air beads."""
 import bpy
-from math import sin
+
 
 
 def build(name):
@@ -21,9 +21,10 @@ def build(name):
             if i:
                 faces.append((i-2, i-1, i+1, i))
     elif name == "Water":
-        # Dense in the playable area. Wider intervals beyond the shore.
-        coords = [i * 0.83 + (1 if i > 0 else -1) * max(0, abs(i) - 175)**2 * 0.86
-                  for i in range(-204, 205)]
+        # Snapped to a 15 cm cell at the helm. Vertices cover the wake
+        # one-to-one then progressively widen beyond the interaction field.
+        coords = [(1 if i >= 0 else -1) * (abs(i)*.15 + max(0, abs(i)-155)**2*.0034
+                  + max(0, abs(i)-251)**3*.012) for i in range(-293, 294)]
         size = len(coords)
         for y, vy in enumerate(coords):
             for x, vx in enumerate(coords):
@@ -31,17 +32,14 @@ def build(name):
                 vertices.append((vx, vy, 0))
                 if x and y:
                     faces.append((i - size - 1, i - size, i, i - 1))
-    else:
-        for sign in [-1, 1]:
-            for j in range(61):
-                t = j / 60
-                for k in range(4):
-                    side = 0.2 + 1.56 * min(t * 4, 1) + 3.3 * t
-                    width = (k - 1.5) * (0.06 + 0.55 * t) * (1 + .28*sin(33*t+sign) + .18*sin(71*t))
-                    vertices.append((3.54 - 18 * t, sign * (side + width), 0.09))
-                    i = len(vertices) - 1
-                    if j and k:
-                        faces.append((i-5, i-4, i, i-1))
+    elif name == "Wake":
+        # One airborne bead of spray. Unreal instances, stretches and rotates
+        # these along ballistic trajectories above the displaced ocean.
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=.018)
+        for v in bpy.context.object.data.vertices:
+            v.co.z *= 1.6
+        bpy.ops.object.shade_smooth()
+        return
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))

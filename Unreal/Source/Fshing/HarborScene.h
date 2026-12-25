@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Voyage.h"
+#include "SeaSurface.h"
 
 class ACameraActor;
 class UDirectionalLightComponent;
@@ -33,7 +34,8 @@ private:
   UExponentialHeightFogComponent* Mist = nullptr;
   UPointLightComponent* RigLamp = nullptr;
   UPointLightComponent* DiveLamp = nullptr;
-  Part *Boat = nullptr, *Foam = nullptr, *Skipper = nullptr, *Boots[2]{};
+  FSeaSurface Ocean;
+  Part *Boat = nullptr, *Skipper = nullptr, *Boots[2]{};
   Part *Float[4]{}, *Hook = nullptr, *Cord = nullptr, *Fish[4]{};
   Part* Habitat[4]{};
   TArray<Part*> Bubbles;

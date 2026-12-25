@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
+#include "Survey.h"
 
 namespace {
 using namespace Fshing;
@@ -74,7 +75,9 @@ void FHarborScene::Trees() {
           const double X = Bank * (K ? Rng.FRandRange(113, 134) : Rng.FRandRange(107, 120));
           const double Y = (Bank > 0 ? 5 : 0) + Side * Rng.FRandRange(19, 51);
           const double Size = Rng.FRandRange(.68, 1.72);
-          Grove->AddInstance(FTransform(Heading(Rng.FRandRange(0, 360)), Place({X, Y}, -.6),
+          const double Height = -Fshing::surveyDepth(X,Y);
+          if ((K && Height < .2) || Height < -2.) continue;
+          Grove->AddInstance(FTransform(Heading(Rng.FRandRange(0, 360)), Place({X, Y}, Height - .28*Size),
             FVector(Size, Size, K ? Size : Size * .81)));
         }
       }
@@ -132,7 +135,7 @@ void FHarborScene::Create(APlayerController* Player) {
   Key->SetAtmosphereSunLight(true);
   Key->ContactShadowLength = .04f;
   Key->SetDynamicShadowDistanceMovableLight(15300);
-  Key->SetLightSourceAngle(1.8f);
+  Key->SetLightSourceAngle(1.32f);
   Key->RegisterComponent();
   Mist = Attach<UExponentialHeightFogComponent>(Set);
   Mist->RegisterComponent();
@@ -154,14 +157,19 @@ void FHarborScene::Create(APlayerController* Player) {
     }
   }
   RigLamp = Lamp(Set, Place(ports[2].world({5,0}), 3.5), FLinearColor::Red, 160, 580);
-  Land.Add(Mesh(TEXT("Coast"), FVector::ZeroVector));
+  Land.Add(Mesh(TEXT("Coast"), FVector::ZeroVector, 0, TEXT("M_Shore")));
   Trees();
   auto* Sea = Mesh(TEXT("Water"), FVector::ZeroVector, 0, TEXT("M_Sea"));
   Sea->SetCastShadow(false);
   Land.Add(Sea);
   Boat = Mesh(TEXT("Boat"), Place({-81,0}));
-  Foam = Mesh(TEXT("Wake"), FVector::ZeroVector, 0, TEXT("M_Foam"));
-  Foam->SetCastShadow(false);
+  auto* Beads = Attach<UInstancedStaticMeshComponent>(Set);
+  Beads->SetStaticMesh(Load<UStaticMesh>(TEXT("Wake")));
+  Beads->SetMaterial(0, Load<UMaterialInterface>(TEXT("M_Foam")));
+  Beads->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Beads->SetCastShadow(false);
+  Beads->RegisterComponent();
+  Ocean.Create(Sea,Beads);
   Land.Add(Boat);
   for (int I = 0; I < 4; ++I) {
     Float[I] = Mesh(TEXT("Buoy"), Place(grounds[I].pos));
@@ -198,12 +206,12 @@ void FHarborScene::Lighting(bool Wet, float Sun) {
   const float Level = Wet ? -2 : Sun;
   if (FMath::Abs(Level - LastLight) < .01f) return;
   LastLight = Level;
-  Key->SetWorldRotation(Wet ? FRotator(-67,25,0) : FRotator(-6 - Sun * 25, 47, 0));
+  Key->SetWorldRotation(Wet ? FRotator(-67,25,0) : FRotator(-6 - Sun * 28, 29, 0));
   Key->SetLightColor(Wet ? FLinearColor(.5,.9,1) :
-    FMath::Lerp(FLinearColor(.44,.52,.87), FLinearColor(1,.785,.527), Sun));
+    FMath::Lerp(FLinearColor(.44,.52,.87), FLinearColor(1,.85,.685), Sun));
   Key->SetIntensity(Wet ? 4.1f : .54f + Sun * 6.05f);
   Sky->SetIntensity(Wet ? .55f : .37f + Sun * .8f);
-  Mist->SetFogDensity(Wet ? .55f : .042f);
+  Mist->SetFogDensity(Wet ? .55f : .025f);
   Mist->SetFogHeightFalloff(Wet ? .015f : .19f);
   Mist->SetStartDistance(Wet ? 570 : 1100);
   Mist->SetFogInscatteringColor(Wet ? FLinearColor(.012,.119,.157) :
@@ -297,16 +305,7 @@ void FHarborScene::Update(const Fshing::Voyage& V, float Dt, bool Title, bool Re
   RigLamp->SetLightColor(V.rig ? FLinearColor(.08,1,.53) : FLinearColor(1,.17,.04));
   Crew(V, Dt);
   const FVector Origin = Place(V.boat);
-  const double Wave = Reduced ? 0 : FMath::Sin(Elapsed * 1.7 + V.boat.x * .08);
-  Boat->SetWorldLocationAndRotation(Origin + FVector(0,0,Wave * 4),
-    FRotator(Wave * 1.1 + V.speed * .14, V.yaw, Wave * 1.65));
-  Foam->SetVisibility(!Wet && V.mode == Mode::Sail && V.speed > .8);
-  Foam->SetWorldLocationAndRotation(Origin, Heading(V.yaw));
-  Foam->SetWorldScale3D(FVector(FMath::Clamp(V.speed / 10.,.45,1.3), 1, 1));
-  for (int I = 0; I < 4; ++I) {
-    const double Sway = Reduced ? 0 : FMath::Sin(Elapsed * 1.36 + I);
-    Float[I]->SetWorldLocationAndRotation(Place(grounds[I].pos, .052 * Sway), FRotator(0,I*31,Sway*4));
-  }
+  Ocean.Update(V, Elapsed, Dt, Wet, Reduced, Boat, Float);
   if (Title) {
     const double Arc = Reduced ? 0 : FMath::Sin(Elapsed*.13)*.12;
     CameraView(Origin + FVector(-590+Arc*700, 1470, 379), Origin + FVector(0,0,245), 54, Cut);
@@ -319,20 +318,21 @@ void FHarborScene::Update(const Fshing::Voyage& V, float Dt, bool Title, bool Re
   } else if (V.mode == Mode::Sail) {
     Helm += FMath::FindDeltaAngleDegrees(double(Helm), V.yaw) * (Reduced ? 1 : 1-FMath::Exp(-8*Dt));
     const FVector Ahead = Heading(Helm + Orbit).Vector();
-    const float Pull = !Reduced && V.boosting ? 120 : 0;
+    const double Pull = Reduced ? 0 : 275*FMath::SmoothStep(1.,13.,V.groundSpeed());
     double Clearance = 100;
     for (const Port& P : ports) {
       const Point Local = P.local(V.boat);
       Clearance = FMath::Min(Clearance, FVector2D(FMath::Max(0., -Local.x),
         FMath::Max(0., FMath::Abs(Local.y) - 16)).Size());
     }
-    const double Near = 1 - FMath::SmoothStep(8.,16.,Clearance);
+    const double Shore = 1 - FMath::SmoothStep(1.,14.,FMath::Min(99.-FMath::Abs(V.boat.x),V.boat.y+89.));
+    const double Near = FMath::Max(Shore,1 - FMath::SmoothStep(8.,16.,Clearance));
     const FVector ToRig = Place(ports[2].origin) - Origin;
     const double RigView = FMath::SmoothStep(.63,.96, Ahead.Dot(ToRig.GetSafeNormal())) *
       (1-FMath::SmoothStep(8200.,14000.,ToRig.Size())) * (1-Near);
-    const FVector Eye = Origin - Ahead * FMath::Lerp(1280. + Pull,700.,Near)
-      + FVector(0,0, 675 + 150*Near - 185*RigView);
-    const FVector Aim = Origin + Ahead*400 + FVector(0,0, 163 + 195*RigView);
+    const FVector Eye = Origin - Ahead * FMath::Lerp(1410. + Pull,820.-320.*Shore,Near)
+      + FVector(0,0, 726 + .48*Pull + 150*Near - 172*RigView);
+    const FVector Aim = Origin + Ahead*290 + FVector(0,0, 121 + 238*RigView);
     CameraView(Eye, Aim, 74 + 14*RigView, Cut);
   } else {
     const Port& P = ports[V.port];
