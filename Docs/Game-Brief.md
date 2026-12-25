@@ -322,3 +322,11 @@ A build matches this brief when:
 - Keyboard sailing, hook steering, pause, mute, high contrast, and reduced motion work
 - Reloading keeps money, unlocks, discoveries, tutorial completion, and settings
 - Local play still works with the CrazyGames SDK blocked
+
+## FSHING 3D • The Sound
+
+The separate Unreal Engine 5 desktop adaptation shares FSHING's fishing and market loop. The browser and Tauri editions above retain their existing versions, saves and rules. The new edition starts in one navigable sound. A player can helm the blue working boat in two horizontal dimensions, moor and walk through two different waterfront towns. The market, outfitter and boat are physical destinations. Brindle's timber sheds and Gloam's beacon frame a route past Sunward Shoal, Mosswater Pool and Outer Gloam to an offshore oil rig. A sandy coast links lake and beach fishing in this chart.
+
+Steer a lure in a perspective underwater view. Reel during lulls and release during runs. Sell cargo at moving local prices and spend shells on gear. The offshore finale requires upgraded tackle, a landing at the rig, a deck task and a deep catch. Completing it keeps the chart open for free play. Store progress separately from browser saves. Preserve accessible text cues, pause, mute, contrast and reduced motion.
+
+Use the original blue hull, raked ivory cabin, boom and stern crate as the boat reference. Work from the day docks' silhouettes, pine layers, ironwork and amber lamps, the rig icon's braced legs and crown beacon, and the underwater art's blue-green depth gradient. Use Blender models at real scale with Unreal materials and a continuous 3D camera. Acceptance requires a launched Unreal game, playable fishing, trade, upgrades, distinct walkable harbors, an accessible rig, a tested finale and restart, and comparison of the rendered scenes against those references.

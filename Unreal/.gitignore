@@ -1,0 +1,12 @@
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/StagedBuilds/
+/.vs/
+/*.xcworkspace/
+/*.xcodeproj/
+/*.sln
+/Art/Build/
+__pycache__/
+*.blend1
