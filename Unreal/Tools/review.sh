@@ -16,7 +16,7 @@ for mode in Voyage Input; do
   fi
   "$game" -windowed "${size[@]}" -ForceRes -nosplash -nop4 -unattended "-${mode}Review" \
     -stdout -FullStdOutLogOutput > "$log" 2>&1 || { tail -40 "$log"; exit 1; }
-  if grep -E "Error:|Fatal error|review FAILED|Failed to compile Material" "$log"; then exit 1; fi
+  if grep -E "Error:|Fatal error|review FAILED|Failed to compile Material|Failed to find object.*(VolumetricClouds|Game/Sound)" "$log"; then exit 1; fi
   grep "$mode review PASSED" "$log"
 done
 test "$(grep -c 'Voyage shot' Saved/Review/Voyage.log)" -eq 12

@@ -467,5 +467,6 @@ Only the Unreal build cooks `Unreal/Content/Sound`. Source geometry is authored 
 | effects.py | Water, Wake, Bubble, Line, Skylight | Surface grid, foam strips, air bubbles, fishing cord and underwater light |
 | materials.py | M_Paint, M_Scale, M_Sea, M_Foam, M_Bed, M_Cord, M_Air, M_Depth | Lit material separation, wave displacement, water normals, weathering and underwater scattering |
 | src/assets/fshing-wordmark.png | Wordmark | Existing transparent title texture imported as non-streaming UI art |
+| src-tauri/icons/icon.icns | Mac AppIcon | Existing fish emblem extracted into the transient Xcode asset catalogue |
 
 The material bake preserves linear base colour, metallic, roughness and emission from Principled materials along with split normals. Unreal supplies atmospheric sky, clouds, indirect light, reflections, shadows, exposure and grading. The runtime mixer in `Soundscape.cpp` synthesizes non-musical effects from speed, walking, water and line events. No recorded music, additional sound files or external asset packs are required. See [the Unreal workflow](../Unreal/SKILL.md) for regeneration.
