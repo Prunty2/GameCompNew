@@ -190,6 +190,9 @@ void FHelm::opening(UTexture2D* logo) {
   wash(0, 0, w, h * .54, ink.CopyWithNewOpacity(contrast ? .95f : .68f), ink.CopyWithNewOpacity(0));
   wash(0, h * .68, w, h * .32, ink.CopyWithNewOpacity(0), ink.CopyWithNewOpacity(.82f));
 
+#if WITH_EDITOR
+  if (logo && logo->IsDefaultTexture()) logo = nullptr;
+#endif
   if (logo && logo->GetResource() && logo->GetSizeX() > 0 && logo->GetSizeY() > 0) {
     // The original 1536 x 1024 wordmark has generous transparent margins.
     const double aspect = double(logo->GetSizeX()) / logo->GetSizeY();
@@ -312,7 +315,12 @@ void FHelm::navigation(bool muted) {
   hint(TEXT("P"), TEXT("Pause"), corner - 98, h - 48);
 
   const FString prompt = nameOf(v.prompt());
-  if (!prompt.IsEmpty()) {
+  if (sail && v.nearbyPort() == 0 && !v.sold && !v.count() && !v.gear[0]) {
+    panel(24, 105, 173, 38);
+    hint(TEXT("E"), TEXT("Go ashore"), 40,124);
+  } else if (!sail && v.port != 2 && v.walker.x > 7) {
+    command(TEXT("S"), TEXT("Return to stalls"), h - 121, brass);
+  } else if (!prompt.IsEmpty() && !(v.cue == Cue::Complete && v.noticeTime > 0)) {
     const bool brake = sail && std::abs(v.speed) > slowSpeed;
     const int ground = sail ? v.nearbyGround() : -1;
     const bool castLocked = ground >= 0 && (v.count() >= v.capacity() ||
@@ -365,8 +373,20 @@ void FHelm::markers() {
     add(dock.world({-15, 0}), "Boat", 260);
     if (v.port == 2) add(dock.world({6, 0}), "Winch", 360);
     else {
-      add(dock.world({6, -5}), "Market", 390);
-      add(dock.world({6, 5}), "Gear", 390);
+      for (double y : {-5., 5.}) {
+        const Point stall = dock.world({6, y});
+        if ((xy(stall) - origin).Size() > 16) {
+          add(stall, y < 0 ? "Market" : "Gear", 305);
+        } else if ((xy(stall) - goal).Size() < .1 && (xy(stall) - origin).Size() > 2.6) {
+          const FVector anchor = canvas.Project(FVector(stall.x*100, stall.y*100, 230));
+          const Vec p = Vec(anchor.X, anchor.Y) / scale;
+          if (anchor.Z > 0 && p.Y > 140 && p.Y < h-176) {
+            disc(p, 12, ink);
+            disc(p, 9, brass);
+            disc(p, 4, ink);
+          }
+        }
+      }
     }
   }
   places.Sort([](const FPlace& a, const FPlace& b) {
@@ -595,6 +615,13 @@ void FHelm::fishing() {
   hint(TEXT("ESC"), TEXT("Back"), w - 130, 50, 43);
 
   if (!fight) {
+    // A bright enamel bead and a dark edge keep the eye of the hook
+    // distinguishable both against the sand and the sunlit surface.
+    const FVector eye = canvas.Project(FVector(-9, v.hook.x*100, 21.6 - v.hook.y*100));
+    const Vec at = Vec(eye.X, eye.Y) / scale;
+    disc(at, 6.8, ink);
+    disc(at, 4.7, brass);
+    disc(at + Vec(-1.3,-1.3), 1.9, ivory);
     panel(w / 2 - 199, h - 82, 398, 58);
     key(TEXT("WASD"), w / 2 - 179, h - 53, 65);
     label(nameOf(v.objective()), w / 2 - 98, h - 54, 19, ivory, 0, 280);

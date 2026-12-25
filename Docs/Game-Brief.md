@@ -330,3 +330,34 @@ The separate Unreal Engine 5 desktop adaptation shares FSHING's fishing and mark
 Steer a lure in a perspective underwater view. Reel during lulls and release during runs. Sell cargo at moving local prices and spend shells on gear. The offshore finale requires upgraded tackle, a landing at the rig, a deck task and a deep catch. Completing it keeps the chart open for free play. Store progress separately from browser saves. Preserve accessible text cues, pause, mute, contrast and reduced motion.
 
 Use the original blue hull, raked ivory cabin, boom and stern crate as the boat reference. Work from the day docks' silhouettes, pine layers, ironwork and amber lamps, the rig icon's braced legs and crown beacon, and the underwater art's blue-green depth gradient. Use Blender models at real scale with Unreal materials and a continuous 3D camera. Acceptance requires a launched Unreal game, playable fishing, trade, upgrades, distinct walkable harbors, an accessible rig, a tested finale and restart, and comparison of the rendered scenes against those references.
+
+### 3D chart and controls
+
+| Site | Position in metres (east, south) | Residents or service | Gate |
+| --- | --- | --- | --- |
+| Brindle Harbor | −105, 0 | Fish market and outfitter | Open |
+| Sunward Shoal | −56, 0 | Bluegill, Perch | Open |
+| Mosswater Pool | 0, −38 | Perch, Pike | Line I |
+| Gloam Ferry | 105, 5 | Fish market and outfitter | Open |
+| Outer Gloam | 60, 30 | Snapper, Kingfish | Line I |
+| Oil Rig | 20, 115 | Winch and trophy hand-in | Line II to start winch |
+| Rig Deep | 20, 70 | Kingfish, Tuna | Line II and active winch |
+
+Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens a chart and compares both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause.
+
+Use **WASD** to steer the hook in the underwater view. A fish within 0.47 m takes the hook. Hold **Space** or the left mouse button to reel during a lull. Release during a run. A full strain meter snaps the line. Reeling has a 45-second limit. The skipper may try again at the same buoy after a loss.
+
+On foot, **W** is inland, **S** is toward the boat, **A/D** cross the quay and **Shift** sprints. Walk up to a stall and press **E**, then **W/S** and **E** to choose and confirm. Each stall honours its quote while open. At the rig, start the winch, catch a tuna at Rig Deep and bring the tag to the winch for 150 shells. The tag survives selling the fish. Completion keeps all sites open.
+
+### 3D balance and persistence
+
+The fixed step is 1/120 s. Forward speed is 11 m/s plus 2.5 per engine tier, reverse is 5 m/s and braking is 21 m/s². Boost gives 1.35× forward speed, drains 16% per second and recharges 12% per second. Walking and sprinting are 4.6 and 7 m/s. A day lasts 210 simulation seconds. The two towns have opposing ten-day price cycles of up to ±10% around 26, 32, 58, 48, 74 and 130 shells for Bluegill, Perch, Pike, Snapper, Kingfish and Tuna.
+
+| Gear | First and second cost in shells | Effect per tier |
+| --- | --- | --- |
+| Line | 22, 84 | Open further grounds and add 12% strain capacity |
+| Reel | 30, 75 | Add 17% reel speed and 12.5% strain capacity |
+| Engine | 42, 86 | Add 2.5 m/s |
+| Hold | 38, 65 | Add two fish to the starting three |
+
+The Unreal save slot `TheSound1` uses schema 1. It validates the record length, version, money, days, gear, cargo capacity and rig progress. It stores the market clock in whole seconds, sales count, cargo, upgrades, shells, rig status and three accessibility settings. Loading starts the boat near Brindle. Trips, open counters, active fights and boost heat reset. Browser and desktop webview saves remain independent.
