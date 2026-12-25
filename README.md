@@ -15,6 +15,14 @@ The playable game includes:
 - Version 16 validated persistence, native-aware Tauri display settings, and a local-safe CrazyGames SDK v3 adapter
 - Generated runtime art documented in [`Docs/Asset-Manifest.md`](Docs/Asset-Manifest.md)
 
+## FSHING 3D • The Sound
+
+The [Unreal Engine 5 project](Unreal/Fshing.uproject) is a separate playable adaptation. Sail a 3D working boat, walk the quays at Brindle and Gloam, trade fish and finish the oil rig's tuna assignment. It has its own save and six species. The instructions below this section are for the original game.
+
+On a Mac with Unreal 5.9 and Xcode, run `Unreal/Tools/build.sh` and then `Unreal/Tools/play.sh`. Press Enter. Steer with WASD, brake at the first orange buoy with Space and press E to cast. Move the hook with WASD. Hold Space or left click to reel, then release when the fish runs. Use Tab for the chart. Approach the end of a pier, slow down, press E and walk inland to the market. P opens pause and accessibility settings.
+
+See the [build and playtest workflow](Unreal/SKILL.md), [studio board](Unreal/HQ.md) and [chart, controls and prices](Docs/Game-Brief.md#3d-chart-and-controls).
+
 ## Run locally
 
 ```sh
