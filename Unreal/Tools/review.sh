@@ -6,6 +6,12 @@ mkdir -p Saved/Review
 clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined \
   Source/Fshing/Voyage.cpp Tests/voyage_test.cpp -o Saved/Review/voyage
 Saved/Review/voyage
+clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined \
+  Source/Fshing/Voyage.cpp Tests/fisheries_test.cpp -o Saved/Review/fisheries
+Saved/Review/fisheries
+clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined \
+  Tests/water_test.cpp -o Saved/Review/water
+Saved/Review/water
 game="${1:-$PWD/Tools/play.sh}"
 for mode in Voyage Input; do
   log="$PWD/Saved/Review/$mode.log"
@@ -19,4 +25,4 @@ for mode in Voyage Input; do
   if grep -E "Error:|Fatal error|review FAILED|Failed to compile Material|Failed to find object.*(VolumetricClouds|Game/Sound)" "$log"; then exit 1; fi
   grep "$mode review PASSED" "$log"
 done
-test "$(grep -c 'Voyage shot' Saved/Review/Voyage.log)" -eq 12
+test "$(grep -c 'Voyage shot' Saved/Review/Voyage.log)" -eq 18

@@ -20,12 +20,15 @@ void ASoundHUD::BeginPlay() {
 #if !UE_BUILD_SHIPPING
   bInputReview = FParse::Param(FCommandLine::Get(), TEXT("InputReview"));
   if (bInputReview) SlotName = FGuid::NewGuid().ToString();
-  bReview = FParse::Param(FCommandLine::Get(), TEXT("VoyageReview"));
+  bWakeFilm = FParse::Param(FCommandLine::Get(), TEXT("WakeFilm"));
+  bReview = bWakeFilm || FParse::Param(FCommandLine::Get(), TEXT("VoyageReview"));
+  if (bWakeFilm) IFileManager::Get().MakeDirectory(*(FPaths::ScreenShotDir()/TEXT("WakeFilm")),true);
 #endif
   if (!bReview) LoadProgress();
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ASoundHUD::Suspend);
   PlayerOwner->SetShowMouseCursor(false);
   Logo = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Sound/Wordmark.Wordmark"));
+  ChartPaper = MakeChartPaper();
   Harbor.Create(PlayerOwner);
   Harbor.Update(Run, 0, true, bReduced, 0);
 }
@@ -111,13 +114,17 @@ void ASoundHUD::Tick(float DeltaSeconds) {
   if (bInputReview) ReviewInput();
 #endif
   if (LastSave != Run.revision && !bReview) SaveProgress();
-  Harbor.Update(Run, bStopped || bChart ? 0 : DeltaSeconds, bTitle, bReduced, Orbit);
+  float StepSeconds = DeltaSeconds;
+#if !UE_BUILD_SHIPPING
+  if (bReview) StepSeconds = Frame < 740 ? 1.f/60 : 10.f/120;
+#endif
+  Harbor.Update(Run, bStopped || bChart ? 0 : StepSeconds, bTitle, bReduced, Orbit);
   Audio.Update(GetWorld(), Run, DeltaSeconds, bMuted || bStopped || bTitle || bChart);
 }
 
 void ASoundHUD::DrawHUD() {
   Super::DrawHUD();
-  if (Canvas) DrawHelm(Canvas, Run, Logo, bTitle, bStopped, bMuted, bContrast, bReduced, bChart);
+  if (Canvas) DrawHelm(Canvas, Run, Logo, bTitle, bStopped, bMuted, bContrast, bReduced, bChart, ChartPaper);
 }
 
 void ASoundHUD::EndPlay(const EEndPlayReason::Type Reason) {
@@ -149,6 +156,33 @@ void ASoundHUD::ReviewFrame() {
     if (Frame == 278) Shot(TEXT("03-Chart"));
     return;
   }
+  // A normal-speed turn followed by a full stop. Let the player see the
+  // wake propagating through the turn and behind a stationary transom.
+  if (Frame < 740) {
+    const int T = Frame-290;
+    Run.update(1./60,{.forward = T < 278 ? 1. : 0., .right = T >= 162 && T < 259 ? 1. : 0.,
+                       .reel = T >= 278});
+    Orbit = -105*FMath::SmoothStep(138.f,269.f,float(T));
+    if (bWakeFilm) {
+      if (T % 2 == 0) {
+        const FString Name = FString::Printf(TEXT("WakeFilm/Sea%03d.png"), T/2);
+        FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/Name,true,false);
+      }
+      return;
+    }
+    if (T == 152) Shot(TEXT("14-Cruise"));
+    if (T == 265) Shot(TEXT("15-Turn"));
+    if (T == 400) Shot(TEXT("16-Settle"));
+    return;
+  }
+  if (bWakeFilm) {
+    FPlatformMisc::RequestExit(false);
+    return;
+  }
+  if (Frame == 740) {
+    Run = Voyage{};
+    Orbit = 0;
+  }
   for (int I = 0; I < 10 && !Pilot.done && !Pilot.failed; ++I) Pilot.tick(Run);
   if (Pilot.failed || Pilot.done) {
     UE_LOG(LogTemp, Display, TEXT("Voyage review %s at %s rig %d shells %d. %.1f fps incl. captures"),
@@ -157,7 +191,13 @@ void ASoundHUD::ReviewFrame() {
     FPlatformMisc::RequestExitWithStatus(false, Pilot.failed ? 1 : 0);
     return;
   }
-  if (Run.mode == Mode::Dive && Run.hook.y > .7) Shot(TEXT("04-Lure"));
+  bChart = Run.mode == Mode::Walk && Run.port == 2 && Run.rig == 0 &&
+    Run.walker.x < -10 && !Captured.Contains(TEXT("18-South"));
+  if (bChart) Shot(TEXT("18-South"));
+  else if (Run.mode == Mode::Fight && Run.running && Run.phaseLeft > .3) Shot(TEXT("19-Run"));
+  else if (Run.mode == Mode::Walk && Run.port == 2 && Run.walker.x > 3.6 && Run.rig == 0)
+    Shot(TEXT("20-WinchClose"));
+  else if (Run.mode == Mode::Dive && Run.hook.y > .7 && Run.ground == 1) Shot(TEXT("04-Lure"));
   else if (Run.mode == Mode::Fight && Run.progress > .34 && !Run.running) Shot(TEXT("05-Fight"));
   else if (Run.mode == Mode::Market) Shot(TEXT("07-Market"));
   else if (Run.mode == Mode::Gear) Shot(TEXT("08-Gear"));

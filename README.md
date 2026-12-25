@@ -19,7 +19,7 @@ The playable game includes:
 
 The [Unreal Engine 5 project](Unreal/Fshing.uproject) is a separate playable adaptation. Sail a 3D working boat, walk the quays at Brindle and Gloam, trade fish and finish the oil rig's tuna assignment. It has its own save and six species. The instructions below this section are for the original game.
 
-On a Mac with Unreal 5.9 and Xcode, run `Unreal/Tools/build.sh` and then `Unreal/Tools/play.sh`. Press Enter. Steer with WASD, brake at the first orange buoy with Space and press E to cast. Move the hook with WASD. Hold Space or left click to reel, then release when the fish runs. Use Tab for the chart. Approach the end of a pier, slow down, press E and walk inland to the market. P opens pause and accessibility settings.
+On a Mac with Unreal 5.9 and Xcode, run `Unreal/Tools/build.sh` and then `Unreal/Tools/play.sh`. Press Enter. Use W for thrust and A/D for the rudder. Use S to back up. Start braking with Space at the approach cue, then press E to cast. Move the hook with WASD. Hold Space or left click to reel, then release and lean with the indicated A or D when the fish runs. Tab shows the depth chart, your course, daily orders and prices. Deliver matching pairs together to earn the bonus. Approach the end of a pier, slow down, press E and walk inland to the market. P opens pause and accessibility settings.
 
 See the [build and playtest workflow](Unreal/SKILL.md), [studio board](Unreal/HQ.md) and [chart, controls and prices](Docs/Game-Brief.md#3d-chart-and-controls).
 

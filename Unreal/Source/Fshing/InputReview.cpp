@@ -26,7 +26,10 @@ void ASoundHUD::ReviewInput() {
   Tap(55, EKeys::Enter);
   if (Frame == 60) Expect(!bTitle, TEXT("enter"));
   Tap(62, EKeys::Tab);
-  if (Frame == 66) Expect(bChart, TEXT("chart"));
+  if (Frame == 66) {
+    Expect(bChart, TEXT("chart"));
+    FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/TEXT("17-Chart43.png"),true,false);
+  }
   Tap(68, EKeys::Tab);
   Tap(72, EKeys::P);
   Tap(76, EKeys::H);
@@ -46,7 +49,31 @@ void ASoundHUD::ReviewInput() {
   if (Frame == 134) Key(EKeys::W,false);
   if (Frame == 138) {
     Expect(Run.walker.x > -14 && !bStopped, TEXT("walk"));
-    UE_LOG(LogTemp, Display, TEXT("Input review PASSED enter, chart, pause, accessibility, save, moor, walk"));
+  }
+  Tap(140, EKeys::E);
+  if (Frame == 144) {
+    Expect(Run.mode == Mode::Sail, TEXT("return to boat"));
+    Key(EKeys::W,true);
+  }
+  if (Frame == 204) Key(EKeys::D,true);
+  if (Frame == 248) {
+    Expect(Run.groundSpeed() > 4 && Run.yawRate > 10 && Run.sway < 0, TEXT("rudder and drift"));
+    Key(EKeys::D,false);
+    Key(EKeys::W,false);
+    Key(EKeys::SpaceBar,true);
+    FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/TEXT("21-AccessibleHelm.png"),true,false);
+  }
+  if (Frame == 360) {
+    Expect(Run.groundSpeed() < .05, TEXT("emergency stop"));
+    Key(EKeys::SpaceBar,false);
+    Key(EKeys::S,true);
+    Key(EKeys::D,true);
+  }
+  if (Frame == 428) {
+    Expect(Run.speed < -1 && Run.yawRate < -5, TEXT("backing"));
+    Key(EKeys::D,false);
+    Key(EKeys::S,false);
+    UE_LOG(LogTemp, Display, TEXT("Input review PASSED enter, chart, pause, accessibility, save, moor, walk, board, steer, brake, reverse"));
     UGameplayStatics::DeleteGameInSlot(SlotName, 0);
     FPlatformMisc::RequestExit(false);
   }

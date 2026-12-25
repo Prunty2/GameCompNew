@@ -1,5 +1,6 @@
 #include "Helm.h"
 
+#include "Chart.h"
 #include "Voyage.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
@@ -9,6 +10,14 @@
 #include "Math/Box2D.h"
 
 #include <cmath>
+
+UTexture2D* MakeChartPaper() {
+  TArray64<FColor> pixels;
+  pixels.SetNumUninitialized(SoundChart::columns * SoundChart::rows);
+  SoundChart::render(pixels.GetData());
+  const TConstArrayView64<uint8> bytes(reinterpret_cast<const uint8*>(pixels.GetData()), pixels.Num() * sizeof(FColor));
+  return UTexture2D::CreateTransient(SoundChart::columns, SoundChart::rows, PF_B8G8R8A8, NAME_None, bytes);
+}
 
 namespace HelmUI {
 using namespace Fshing;
@@ -24,9 +33,33 @@ Vec direction(double degrees) {
 
 Tint paint(uint8 r, uint8 g, uint8 b) { return Tint::FromSRGBColor(FColor(r, g, b)); }
 const Tint Midnight = paint(5, 24, 34);
-const Tint Sound = paint(12, 44, 55);
 const Tint Bronze = paint(166, 94, 35);
 const Tint Signal = paint(255, 130, 93);
+const Tint Paper = paint(255, 247, 218);
+
+FString bearingText(double yaw) {
+  return FString::Printf(TEXT("%03d°"), (FMath::RoundToInt32(yaw + 90) % 360 + 360) % 360);
+}
+
+FString sounding(Point p) {
+  return FString::Printf(TEXT("%.1f m"), FMath::Max(0., surveyDepth(p.x, p.y)));
+}
+
+FString orderText(Order order) {
+  return FString::Printf(TEXT("%d %s"), order.quantity, *nameOf(species[order.kind]));
+}
+
+// Chart courses lead to surveyed anchors. World markers follow the actual
+// floating buoys, including the deflection when a hull passes close.
+Point chartTarget(const Voyage& voyage) {
+  const Point target = voyage.target();
+  if (voyage.mode == Mode::Sail) {
+    for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(grounds)); ++i) {
+      if ((xy(voyage.buoyPosition(i)) - xy(target)).Size() < .1) return grounds[i].pos;
+    }
+  }
+  return target;
+}
 
 // Use Canvas's own glyph metrics, including its DPI and typeface selection.
 struct FHelmLabel final : FCanvasTextStringViewItem {
@@ -178,9 +211,13 @@ struct FHelm {
   void opening(UTexture2D* logo);
   void pause(bool muted, bool reduced);
   void navigation(bool muted);
+  void instruments();
   void markers();
   void compass(Vec center);
-  void chart();
+  void chart(UTexture2D* paper);
+  void chartLegend(Vec at);
+  void drawPort(int index, Vec origin, double zoom);
+  void chartFrame(Vec top, Vec bottom, double zoom);
   void counter();
   void fishing();
 };
@@ -265,8 +302,38 @@ void FHelm::compass(Vec center) {
   }
   const Vec p = center + Vec(0, -62);
   triangle(p, p + Vec(-5, -9), p + Vec(5, -9), ivory);
-  label(FString::Printf(TEXT("%.1f"), std::abs(v.speed) * 1.943844), center.X, center.Y - 6, 23, ivory, .5, 57);
+  label(FString::Printf(TEXT("%.1f"), v.groundSpeed() * 1.943844), center.X, center.Y - 6, 23, ivory, .5, 57);
   label(v.speed < -.05 ? TEXT("REV KT") : TEXT("KT"), center.X, center.Y + 15, 11, brass, .5);
+}
+
+void FHelm::instruments() {
+  panel(91, h - 151, 278, 127);
+  compass({92, h - 87});
+  const double left = 176, right = 351;
+  label(bearingText(v.yaw), left, h - 131, 17, ivory);
+  label(TEXT("DEPTH"), left + 63, h - 131, 12, mist);
+  label(sounding(v.boat), right, h - 131, 16, ivory, 1);
+  label(TEXT("STOPPING DIST."), left, h - 106, 13, mist);
+  label(FString::Printf(TEXT("%.1f m"), v.stoppingDistance()), right, h - 106, 16, ivory, 1);
+  stroke({left, h - 91}, {right, h - 91}, hairline);
+  const double center = 301;
+  label(TEXT("RUDDER"), left, h - 72, 13, mist);
+  stroke({center - 50, h - 72}, {right, h - 72}, hairline, 3);
+  for (int i : {-1, 0, 1}) stroke({center + 50 * i, h - 76}, {center + 50 * i, h - 68}, mist);
+  const double helm = center + v.rudder * 49;
+  stroke({center, h - 72}, {helm, h - 72}, brass, 4);
+  disc({helm, h - 72}, 4, ivory);
+  label(v.boosting ? TEXT("BOOSTING") : TEXT("BOOST"), left, h - 46, 13, brass);
+  meter(center - 50, h - 50, 100, v.charge, brass);
+
+  const double controls = w - 307;
+  panel(controls, h - 151, 283, 127);
+  hint(TEXT("W / S"), TEXT("Thrust"), controls + 15, h - 124, 54);
+  hint(TEXT("A / D"), TEXT("Rudder"), controls + 150, h - 124, 54);
+  hint(TEXT("SPACE"), TEXT("Brake"), controls + 15, h - 87, 54);
+  hint(TEXT("SHIFT"), TEXT("Boost"), controls + 150, h - 87, 54);
+  hint(TEXT("RMB"), TEXT("Orbit"), controls + 15, h - 50, 54);
+  hint(TEXT("P"), TEXT("Pause"), controls + 150, h - 50, 54);
 }
 
 void FHelm::navigation(bool muted) {
@@ -293,17 +360,7 @@ void FHelm::navigation(bool muted) {
   markers();
 
   if (sail) {
-    panel(111, h - 127, 199, 80);
-    compass({92, h - 87});
-    label(v.boosting ? TEXT("BOOSTING") : TEXT("BOOST"), 173, h - 101, 13, brass);
-    label(FString::Printf(TEXT("%.0f%%"), v.charge * 100), 291, h - 101, 15, ivory, 1);
-    meter(173, h - 78, 118, v.charge, brass);
-    panel(corner - 790, h - 72, 790, 49);
-    hint(TEXT("W / S"), TEXT("Thrust"), corner - 773, h - 48, 52);
-    hint(TEXT("A / D"), TEXT("Steer"), corner - 641, h - 48, 52);
-    hint(TEXT("SPACE"), TEXT("Brake"), corner - 521, h - 48, 60);
-    hint(TEXT("SHIFT"), TEXT("Boost"), corner - 389, h - 48, 56);
-    hint(TEXT("RMB"), TEXT("Drag to orbit"), corner - 260, h - 48, 47);
+    instruments();
   } else {
     panel(24, h - 72, 192, 49);
     label(FString::Printf(TEXT("%d shells"), v.gold), 120, h - 48, 19, brass, .5, 170);
@@ -311,17 +368,29 @@ void FHelm::navigation(bool muted) {
     hint(TEXT("WASD"), TEXT("Walk"), corner - 480, h - 48, 59);
     hint(TEXT("W"), TEXT("Inland"), corner - 346, h - 48);
     hint(TEXT("E"), TEXT("Interact"), corner - 230, h - 48);
+    hint(TEXT("P"), TEXT("Pause"), corner - 98, h - 48);
   }
-  hint(TEXT("P"), TEXT("Pause"), corner - 98, h - 48);
 
-  const FString prompt = nameOf(v.prompt());
-  if (sail && v.nearbyPort() == 0 && !v.sold && !v.count() && !v.gear[0]) {
+  FString prompt = nameOf(v.prompt());
+  const bool brake = sail && v.groundSpeed() > slowSpeed;
+  const Vec velocity = Vec(v.speed, v.sway).GetRotated(v.yaw);
+  // Leaving a mooring or passing a buoy can still be inside its trigger.
+  // Only suggest braking while closing on that particular interaction.
+  if (brake && !prompt.IsEmpty()) {
+    const int berth = v.nearbyPort(), site = v.nearbyGround();
+    if (berth >= 0 || site >= 0) {
+      const Point mark = berth >= 0 ? ports[berth].mooring() : v.buoyPosition(site);
+      if (Vec::DotProduct(velocity, xy(mark) - xy(v.boat)) <= 0) prompt.Reset();
+    }
+  }
+  if (sail && std::abs(v.rudder) > .2 && v.groundSpeed() < .2 && std::abs(v.throttle) < .05) {
+    command(TEXT("W / S"), TEXT("Use thrust to turn"), h - 65, brass);
+  } else if (sail && !brake && v.nearbyPort() == 0 && !v.sold && !v.count() && !v.gear[0]) {
     panel(24, 105, 173, 38);
     hint(TEXT("E"), TEXT("Go ashore"), 40,124);
   } else if (!sail && v.port != 2 && v.walker.x > 7) {
     command(TEXT("S"), TEXT("Return to stalls"), h - 121, brass);
   } else if (!prompt.IsEmpty() && !(v.cue == Cue::Complete && v.noticeTime > 0)) {
-    const bool brake = sail && std::abs(v.speed) > slowSpeed;
     const int ground = sail ? v.nearbyGround() : -1;
     const bool castLocked = ground >= 0 && (v.count() >= v.capacity() ||
       grounds[ground].line > v.gear[0] || (ground == 3 && v.rig == 0));
@@ -331,8 +400,14 @@ void FHelm::navigation(bool muted) {
       panel((w - width) / 2, h - 143, width, 44);
       label(prompt, w / 2, h - 121, 18, brass, .5);
     } else {
-      command(brake ? TEXT("SPACE") : TEXT("E"), prompt, h - 121, brass);
+      command(brake ? TEXT("SPACE") : TEXT("E"), prompt, h - (sail ? 65 : 121), brass);
     }
+  } else if (brake) {
+    // Account for lateral slip before suggesting a stop on approach.
+    const Vec delta = xy(v.target()) - xy(v.boat);
+    const double closing = Vec::DotProduct(velocity, delta.GetSafeNormal());
+    if (closing > .85 * v.groundSpeed() && delta.Size() <= v.stoppingDistance() + .4 * closing + 5)
+      command(TEXT("SPACE"), TEXT("Brake on approach"), h - 65, brass);
   }
   if (v.noticeTime > 0 && v.cue != Cue::Dock && nameOf(v.notice) != prompt) {
     FString notice = nameOf(v.notice);
@@ -366,7 +441,8 @@ void FHelm::markers() {
     places.Add(FPlace{at, nameOf(name), range, primary});
   };
   if (sail) {
-    for (const auto& site : grounds) add(site.pos, site.name, 155);
+    for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(grounds)); ++i)
+      add(v.buoyPosition(i), grounds[i].name, 155);
     for (const auto& harbor : ports) add(harbor.mooring(), harbor.name, 300);
   } else {
     // Local landmarks correspond to the counters and the end of the boarding pier.
@@ -415,127 +491,352 @@ void FHelm::markers() {
   }
 }
 
-void FHelm::chart() {
-  const double x = w / 2 - 483, y = h / 2 - 329;
-  plate(0, 0, w, h, ink.CopyWithNewOpacity(.54f), 0);
-  panel(x, y, 966, 658, 16);
-  label(TEXT("The Sound"), x + 32, y + 37, 29, ivory);
-  label(TEXT("N A U T I C A L    C H A R T"), x + 216, y + 38, 13, brass);
-  hint(TEXT("TAB"), TEXT("Close chart"), x + 804, y + 38, 44);
+void FHelm::chartFrame(Vec top, Vec bottom, double zoom) {
+  const Tint grid = ink.CopyWithNewOpacity(contrast ? .34f : .17f);
+  const Vec origin = top - Vec(SoundChart::west, SoundChart::north) * zoom;
+  // Small stands of firs on the wooded headlands, in faded green ink.
+  constexpr Point stands[] = {{-142, -64}, {-144, 48}, {-118, 88}, {-36, -119},
+                              {74, -122}, {146, -104}, {140, -48}, {134, 66}};
+  const Tint green = paint(42, 78, 62).CopyWithNewOpacity(.72f);
+  for (Point stand : stands) {
+    if (surveyDepth(stand.x, stand.y) > -4) continue;
+    const Vec p = origin + xy(stand) * zoom;
+    for (int i : {-1, 0, 1}) {
+      const Vec root = p + Vec(i * 9, i * 2);
+      const Vec tip = root - Vec(0, i == 0 ? 18 : 13);
+      stroke(root, tip, green);
+      for (int sign : {-1, 1}) {
+        stroke(tip, tip + Vec(sign * 3, 7), green, 1.5);
+        stroke(root - Vec(0, 10), root + Vec(sign * 4, -3), green, 1.5);
+      }
+    }
+  }
+  for (int i = -16; i <= 16; ++i) {
+    const Vec p = origin + Vec(i, i) * (10 * zoom);
+    const bool major = i % 5 == 0;
+    const int tick = major ? 10 : 4;
+    if (major) stroke({p.X, top.Y}, {p.X, bottom.Y}, grid);
+    for (double edge : {top.Y, bottom.Y})
+      stroke({p.X, edge}, {p.X, edge + (edge == top.Y ? tick : -tick)}, ink);
+    if (p.Y < top.Y + 8 || p.Y > bottom.Y - 8) continue;
+    if (major) stroke({top.X, p.Y}, {bottom.X, p.Y}, grid);
+    for (double edge : {top.X, bottom.X})
+      stroke({edge, p.Y}, {edge + (edge == top.X ? tick : -tick), p.Y}, ink);
+  }
 
-  // Simplified shoreline follows the control points in Art/basin.py.
-  const Vec center(x + 329, y + 321);
-  constexpr double zoom = 2.06;
-  auto plot = [center](Point p) { return center + xy(p) * zoom; };
-  constexpr Point shore[] = {
-    {-147, 145}, {-137, 114}, {-110, 89}, {-116, 66}, {-111, 40}, {-125, 25},
-    {-129, 11}, {-127, -13}, {-123, -24}, {-108, -34}, {-115, -53}, {-131, -91},
-    {-118, -107}, {-87, -111}, {-66, -119}, {-42, -108}, {-19, -98}, {10, -110},
-    {38, -107}, {54, -99}, {78, -101}, {119, -119}, {122, -81}, {106, -51},
-    {116, -39}, {125, -22}, {129, -12}, {127, 18}, {124, 30}, {110, 44},
-    {118, 69}, {113, 95}, {129, 126}, {147, 145}
+  // Compass card, with a split north point and longer marks at 15 degrees.
+  const Vec roseAt = top + Vec(69, 70);
+  disc(roseAt, 52, ink);
+  disc(roseAt, 50.5, Paper);
+  for (int i = 0; i < 72; ++i) {
+    const Vec d = direction(i * 5);
+    stroke(roseAt + d * (i % 3 ? 46 : 43), roseAt + d * 49, ink, i % 3 ? 1 : 1.5);
+  }
+  for (int i = 0; i < 16; ++i) {
+    const Vec d = direction(i * 22.5 - 90);
+    const Vec tip = roseAt + d * (i % 2 ? 14 : i % 4 ? 23 : 29);
+    const Vec side = Vec(-d.Y, d.X) * (i % 2 ? 1.75 : 3.8);
+    triangle(roseAt, tip, roseAt + side, i == 0 ? Bronze : ink);
+    triangle(roseAt, tip, roseAt - side, i == 0 ? brass : paint(115, 151, 146));
+  }
+  disc(roseAt, 5, ink);
+  disc(roseAt, 3, brass);
+  const TCHAR* cardinals[] = {TEXT("N"), TEXT("E"), TEXT("S"), TEXT("W")};
+  for (int i = 0; i < 4; ++i) {
+    const Vec p = roseAt + direction(i * 90 - 90) * 36;
+    label(cardinals[i], p.X, p.Y, 13, i ? ink : Bronze, .5);
+  }
+
+  const Vec bar(top.X + 31, bottom.Y - 26);
+  plate(bar.X - 15, bar.Y - 25, 50 * zoom + 38, 39, Paper, 2);
+  plate(bar.X - 1, bar.Y - 1, 50 * zoom + 2, 8, ink, 0);
+  for (int i : {1, 3}) plate(bar.X + i * 10 * zoom, bar.Y, 10 * zoom, 6, Paper, 0);
+  label(TEXT("0"), bar.X, bar.Y - 12, 13, ink, .5);
+  label(TEXT("50 m"), bar.X + 50 * zoom, bar.Y - 12, 13, ink, .5);
+
+  const Vec keyAt(bottom.X - 239, bottom.Y - 26);
+  plate(keyAt.X - 11, keyAt.Y - 16, 238, 31, Paper, 2);
+  label(TEXT("Depth (m)"), keyAt.X, keyAt.Y, 14, ink);
+  for (int i = 0; i < 4; ++i) {
+    const double x = keyAt.X + 76 + i * 36;
+    const auto tone = SoundChart::bands[i * 2];
+    plate(x, keyAt.Y - 7, 14, 14, ink, 0);
+    plate(x + 1, keyAt.Y - 6, 12, 12, paint(uint8(tone.r), uint8(tone.g), uint8(tone.b)), 0);
+    label(FString::FromInt(i * 4), x + 17, keyAt.Y, 13, ink);
+  }
+}
+
+void FHelm::drawPort(int index, Vec origin, double zoom) {
+  const Port& dock = ports[index];
+  auto at = [&](double x, double y) { return origin + xy(dock.world({x, y})) * zoom; };
+  auto box = [&](double x, double y, double length, double width, Tint fill) {
+    const Vec a = at(x - length / 2, y), b = at(x + length / 2, y);
+    stroke(a, b, ink, width * zoom);
+    const Vec step = (b - a).GetSafeNormal();
+    stroke(a + step, b - step, fill, width * zoom - 2);
   };
-  plate(x + 24, y + 68, 610, 552, paint(41, 72, 72), 4);
-  const Tint sea = contrast ? ink : Sound;
-  for (int i = 1; i < static_cast<int>(UE_ARRAY_COUNT(shore)); ++i) {
-    Vec a = plot(shore[i - 1]), b = plot(shore[i]);
-    triangle(center, a, b, sea);
-    stroke(a, b, mist, 2);
-    stroke(center + (a - center) * .97, center + (b - center) * .97, hairline);
+  // port.py uses a 24 m square deck and a 16 m finger pier on all three sites.
+  const Tint timber = paint(216, 167, 103), slate = paint(80, 105, 110), oxide = paint(177, 70, 43);
+  box(12, 0, 24, 24, index == 2 ? slate : timber);
+  box(-8, 0, 16, 4.8, Paper);
+  for (int j = 0; j <= 5; ++j) {
+    const double x = -15.7 + j * 3.1;
+    stroke(at(x, -3), at(x, 3), ink, 1.2);
   }
-  triangle(center, plot(shore[0]), plot(shore[UE_ARRAY_COUNT(shore) - 1]), sea);
-  for (int i = -5; i <= 5; ++i) {
-    const double offset = i * 25. * zoom;
-    stroke({center.X + offset, y + 68}, {center.X + offset, y + 620}, mist.CopyWithNewOpacity(.13f));
-    if (i >= -4)
-      stroke({x + 24, center.Y + offset}, {x + 634, center.Y + offset}, mist.CopyWithNewOpacity(.13f));
+  if (index == 2) {
+    // Jacket piles, production floor and the braced steel derrick.
+    box(15.5, 0, 16, 23, Paper);
+    for (double x : {9., 22.}) for (double y : {-10., 10.}) disc(at(x, y), 3, ink);
+    const Vec p = at(19, 0);
+    for (int side : {-1, 1}) {
+      stroke(p + Vec(12 * side, 2), p + Vec(3 * side, -35), ink, 4);
+      for (int k = 0; k < 3; ++k) {
+        stroke(p + Vec(side * (11 - 3 * k), -k * 11),
+               p + Vec(-side * (8 - 3 * k), -k * 11 - 11), ink, 1.6);
+      }
+    }
+    stroke(p + Vec(-17, 2), p + Vec(17, 2), ink, 5);
+    stroke(p + Vec(-6, -35), p + Vec(6, -35), ink, 4);
+    disc(p + Vec(0, -39), 3, v.rig ? brass : oxide);
+    return;
   }
-  rose({x + 79, y + 137}, 31);
-  label(TEXT("N"), x + 79, y + 94, 15, brass, .5);
-  stroke({x + 58, y + 589}, {x + 58 + 50 * zoom, y + 589}, ivory, 2);
-  for (int i = 0; i <= 2; ++i) {
-    double at = x + 58 + i * 25 * zoom;
-    stroke({at, y + 585}, {at, y + 593}, ivory, 2);
+  for (int side : {-1, 1}) {
+    box(11.4, 5 * side, 7, 6.5, side < 0 ? oxide : slate);
+    stroke(at(8, 5 * side), at(14.8, 5 * side), Paper);
+    box(19.5, 7.6 * side, 6.5, 5.8, side < 0 ? slate : oxide);
   }
-  label(TEXT("50 m"), x + 109, y + 568, 14, ivory, .5);
+  box(19, 0, 6, 5, Paper);
+  if (index == 0) {
+    // Brindle's timber crane.
+    const Vec p = at(7.4, -11.1);
+    stroke(p, p + Vec(0, -24), ink, 5);
+    stroke(p + Vec(0, -5), p + Vec(18, -24), ink, 3);
+    stroke(p + Vec(-6, -20), p + Vec(22, -26), ink, 4);
+    stroke(p + Vec(19, -25), p + Vec(19, -11), ink, 1.5);
+    disc(p + Vec(19, -10), 2.6, ink);
+  } else {
+    // Gloam's red-banded light on the seaward edge of the quay.
+    const Vec p = at(4.85, 13.05);
+    stroke(p + Vec(0, -1), p + Vec(0, -30), ink, 15);
+    stroke(p + Vec(0, -3), p + Vec(0, -28), Paper, 11);
+    for (int i : {8, 19}) stroke(p + Vec(-5.5, -i), p + Vec(5.5, -i), oxide, 5);
+    stroke(p + Vec(-10, -29), p + Vec(10, -29), ink, 4);
+    disc(p + Vec(0, -35), 6, ink);
+    disc(p + Vec(0, -35), 4, brass);
+    triangle(p + Vec(-8, -39), p + Vec(8, -39), p + Vec(0, -45), oxide);
+    for (int s : {-1, 1}) {
+      triangle(p + Vec(9 * s, -35), p + Vec(26 * s, -40), p + Vec(26 * s, -30),
+               Paper.CopyWithNewOpacity(.84f));
+    }
+  }
+}
 
+void FHelm::chart(UTexture2D* paper) {
+  constexpr double zoom = 2.2;
+  const Vec top(w / 2 - 541, h / 2 - 330);
+  const Vec size(SoundChart::width * zoom, SoundChart::height * zoom);
+  const Vec origin = top - Vec(SoundChart::west, SoundChart::north) * zoom;
+  auto plot = [&](Point p) { return origin + xy(p) * zoom; };
+  plate(0, 0, w, h, ink.CopyWithNewOpacity(.62f), 0);
+  panel(top.X - 22, top.Y - 22, 1126, 704, 16);
+  plate(top.X - 3, top.Y - 3, size.X + 6, size.Y + 6, Paper, 0);
+  flush();
+  if (paper && paper->GetResource()) {
+    canvas.K2_DrawTexture(paper, top * scale, size * scale, Vec::ZeroVector, Vec::UnitVector);
+  }
+  chartFrame(top, top + size, zoom);
+
+  const bool afloat = v.mode == Mode::Sail;
   const Vec ship = plot(v.boat);
-  const Vec goal = plot(v.target());
-  const Vec course = (goal - ship).GetSafeNormal();
-  for (double along = 12; along < (goal - ship).Size() - 10; along += 11)
-    stroke(ship + course * along, ship + course * (along + 5), brass, 2);
-
-  auto site = [&](Point pos, Vec offset, const char* name, bool harbor, const FString& gate) {
-    const Vec p = plot(pos);
-    const bool primary = (p - goal).Size() < 1;
-    const Tint color = primary ? brass : ivory;
-    if (primary) {
-      disc(p, 14, brass);
-      disc(p, 12, ink);
-    }
-    if (harbor) plate(p.X - 6, p.Y - 6, 12, 12, color, 1);
-    else {
-      disc(p, 7, color);
-      disc(p, 4, ink);
-    }
-    const FString title = nameOf(name);
-    const double width = widthOf(title, 16) + 18;
-    Vec at = p + offset;
-    if (std::abs(ship.X - at.X) < width / 2 + 13 && ship.Y >= at.Y - 26 &&
-        ship.Y <= at.Y + (gate.IsEmpty() ? 26 : 44)) {
-      at.Y = ship.Y < p.Y ? p.Y + 33 : p.Y - 50;
-    }
-    plate(at.X - width / 2, at.Y - 13, width, 26, ink, 5);
-    label(title, at.X, at.Y, 16, color, .5);
-    if (!gate.IsEmpty()) label(gate, at.X, at.Y + 23, 13, brass, .5);
+  const Vec start = afloat ? ship : plot(ports[v.port].world(v.walker));
+  const Vec goal = plot(chartTarget(v));
+  const Vec course = (goal - start).GetSafeNormal();
+  const double length = (goal - start).Size();
+  auto nearRoute = [&](Vec p, double tolerance) {
+    const double along = FMath::Clamp(Vec::DotProduct(p - start, course), 0., length);
+    return (p - start - course * along).Size() < tolerance;
   };
-  const Vec dockLabels[] = {{-27, -37}, {20, -37}, {69, 17}};
-  const Vec groundLabels[] = {{0, 32}, {0, -45}, {41, 32}, {-69, -9}};
-  static_assert(UE_ARRAY_COUNT(dockLabels) == UE_ARRAY_COUNT(ports));
-  static_assert(UE_ARRAY_COUNT(groundLabels) == UE_ARRAY_COUNT(grounds));
-  for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(ports)); ++i)
-    site(ports[i].mooring(), dockLabels[i], ports[i].name, true, FString());
+  struct Caption {
+    Vec at;
+    FString title, detail;
+    double width;
+    bool primary;
+  };
+  TArray<Caption, TInlineAllocator<8>> captions;
+  TArray<FBox2D, TInlineAllocator<24>> reserved;
+  auto reserve = [&](Vec center, Vec half) { reserved.Emplace(center - half, center + half); };
+  reserve(ship, Vec(18, 18));
+  reserve(start, Vec(12, 12));
+  for (const Port& port : ports) {
+    reserve(plot(port.world({12, 0})), Vec(32, 38));
+    reserve(plot(port.world({-10, 0})), Vec(39, 18));
+  }
+  for (const Ground& site : grounds) reserve(plot(site.pos), Vec(19, 19));
+  auto annotate = [&](Vec p, Vec offset, const char* name, bool primary, const FString& detail) {
+    const FString title = nameOf(name);
+    const double width = FMath::Max(widthOf(title, 17), widthOf(detail, 13)) + 18;
+    const Vec half(width / 2, detail.IsEmpty() ? 15 : 24);
+    // Keep the player's fix and surrounding names legible if the boat
+    // sails under a label. The southern grounds sometimes need a diagonal
+    // placement to clear the rig and the Gloam quay at the same time.
+    Vec at = p + offset;
+    const Vec shifts[] = {{0, 0}, {0, -2 * offset.Y}, {0, -57}, {0, 57},
+                          {0, -105}, {0, 105}, {-56, 95}, {-130, -125}};
+    for (Vec shift : shifts) {
+      const Vec center = p + offset + shift;
+      const FBox2D bounds(center - half, center + half);
+      if (bounds.Min.X < top.X + 12 || bounds.Max.X > top.X + size.X - 12) continue;
+      if (bounds.Min.Y < top.Y + 12 || bounds.Max.Y > top.Y + size.Y - 46) continue;
+      if (reserved.ContainsByPredicate([&](const FBox2D& b) { return b.Intersect(bounds); })) continue;
+      at = center;
+      break;
+    }
+    captions.Add({at, title, detail, width, primary});
+    reserve(at, half + Vec(3, 3));
+  };
+  const Vec portOffsets[] = {{-46, -58}, {46, -58}, {95, 52}};
+  const Vec groundOffsets[] = {{0, 53}, {0, -56}, {39, 53}, {-109, 0}};
+  static_assert(UE_ARRAY_COUNT(portOffsets) == UE_ARRAY_COUNT(ports));
+  static_assert(UE_ARRAY_COUNT(groundOffsets) == UE_ARRAY_COUNT(grounds));
+  for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(ports)); ++i) {
+    const Vec p = plot(ports[i].mooring());
+    annotate(p, portOffsets[i], ports[i].name, afloat ? (p - goal).Size() < 1 : v.port == i, FString());
+  }
   for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(grounds)); ++i) {
-    const Ground& ground = grounds[i];
-    FString gate;
-    if (ground.line > v.gear[0]) gate = ground.line == 1 ? TEXT("Line I") : TEXT("Line II");
-    else if (i == 3 && v.rig == 0) gate = TEXT("Winch offline");
-    site(ground.pos, groundLabels[i], ground.name, false, gate);
+    const Ground& site = grounds[i];
+    FString detail = nameOf(species[site.shallow]) + TEXT(" / ") + nameOf(species[site.deep]);
+    if (site.line > v.gear[0]) detail += site.line == 1 ? TEXT("  ·  Line I") : TEXT("  ·  Line II");
+    else if (i == 3 && !v.rig) detail += TEXT("  ·  Winch");
+    annotate(plot(site.pos), groundOffsets[i], site.name, (plot(site.pos) - goal).Size() < 1, detail);
   }
 
-  const Vec forward = direction(v.yaw);
-  const Vec side(-forward.Y, forward.X);
-  disc(ship, 13, ink);
-  triangle(ship + forward * 12, ship - forward * 8 + side * 8, ship - forward * 8 - side * 8, brass);
-  triangle(ship - forward * 2, ship - forward * 9 + side * 7, ship - forward * 9 - side * 7, ink);
+  // Lay out staggered spot depths away from route marks, quays and lettering.
+  for (int j = 0; j < 8; ++j) {
+    for (int i = 0; i < 7; ++i) {
+      const Point sample{-96. + i * 31 + (j % 2) * 9, -83. + j * 27 + (i * 7 + j * 3) % 11};
+      const Vec p = plot(sample);
+      const double depth = surveyDepth(sample.x, sample.y);
+      if (depth < 1 || nearRoute(p, 30) || (ship - p).Size() < 31 ||
+          reserved.ContainsByPredicate([&](const FBox2D& b) { return b.ExpandBy(Vec(15, 10)).IsInside(p); })) continue;
+      label(FString::Printf(TEXT("%.1f"), depth), p.X, p.Y, 13, ink.CopyWithNewOpacity(contrast ? 1.f : .82f),
+            .5, 0, contrast);
+    }
+  }
+  for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(ports)); ++i) {
+    drawPort(i, origin, zoom);
+    const Vec p = plot(ports[i].mooring());
+    disc(p, 5, ink);
+    disc(p, 3, Paper);
+  }
+  // Direct course from the current position, including the walk along a pier.
+  if (length > 16) {
+    stroke(start, goal, ink, 5);
+    for (double d = 0; d < length; d += 11) {
+      stroke(start + course * d, start + course * FMath::Min(length, d + 7), brass, 2.8);
+    }
+  }
+  disc(goal, afloat ? 18 : 9, ink);
+  disc(goal, afloat ? 16 : 7, brass);
+  if (afloat) disc(goal, 12, ink);
+  if (!afloat) disc(goal, 4, Paper);
+  for (const Ground& site : grounds) {
+    const Vec p = plot(site.pos);
+    const bool primary = (p - goal).Size() < 9;
+    if (!primary) disc(p, 12, ink);
+    const Tint tint = primary ? brass : Paper;
+    triangle(p + Vec(-5, 3), p + Vec(0, -7), p + Vec(5, 3), tint);
+    stroke(p + Vec(-7, 5), p + Vec(7, 5), tint, 2);
+    disc(p + Vec(0, -6), 2.4, tint);
+  }
+  for (const Caption& c : captions) {
+    const bool detail = !c.detail.IsEmpty();
+    const double height = detail ? 47 : 30;
+    const double left = c.at.X - c.width / 2, y = c.at.Y - height / 2;
+    plate(left, y + 2, c.width, height, ink.CopyWithNewOpacity(.32f), 4);
+    plate(left, y, c.width, height, c.primary ? brass : contrast ? Tint::White : Paper.CopyWithNewOpacity(.94f), 4);
+    label(c.title, c.at.X, c.at.Y - (detail ? 9 : 0), 17, ink, .5);
+    label(c.detail, c.at.X, c.at.Y + 10, 13, ink, .5);
+  }
 
-  const double left = x + 661, right = x + 934;
-  label(FString::Printf(TEXT("DAY %02d"), v.day), left, y + 92, 14, brass);
-  label(nameOf(v.objective()), left, y + 125, 20, ivory, 0, 273);
-  stroke({left, y + 158}, {right, y + 158}, hairline);
-  label(hold(), left, y + 196, 22, ivory);
-  label(FString::Printf(TEXT("%d shells"), v.gold), right, y + 196, 16, brass, 1, 131);
+  const Vec forward = direction(v.yaw), side(-forward.Y, forward.X);
+  disc(ship, 14, Paper);
+  disc(ship, 12, ink);
+  triangle(ship + forward * 10, ship - forward * 7 + side * 7, ship - forward * 7 - side * 7, brass);
+  triangle(ship - forward * 2, ship - forward * 8 + side * 7, ship - forward * 8 - side * 7, ink);
+  if (!afloat) {
+    disc(start, 7, ink);
+    disc(start, 5, Paper);
+    disc(start, 3, Bronze);
+  }
+  chartLegend(top + Vec(758, 0));
+}
+
+void FHelm::chartLegend(Vec at) {
+  const double x = at.X, y = at.Y, right = x + 324;
+  const bool sail = v.mode == Mode::Sail;
+  const Point here = sail ? v.boat : ports[v.port].world(v.walker);
+  const Point target = chartTarget(v);
+  const Vec displacement = xy(target) - xy(here);
+  const double heading = FMath::RadiansToDegrees(std::atan2(displacement.Y, displacement.X));
+  const int seconds = FMath::CeilToInt32(dayLength - v.time);
+  auto rule = [&](double offset) { stroke({x, y + offset}, {right, y + offset}, hairline); };
+  label(TEXT("The Sound"), x, y + 16, 31, ivory);
+  hint(TEXT("TAB"), TEXT("Close"), right - 98, y + 16, 44);
+  rule(48);
+  label(FString::Printf(TEXT("DAY %02d    /    %s"), v.day, sail ? TEXT("UNDER WAY") : TEXT("ASHORE")),
+        x, y + 73, 14, brass);
+  label(nameOf(v.objective()), x, y + 102, 20, ivory, 0, 324);
+  auto reading = [&](double offset, FStringView name, const FString& value) {
+    label(name, x + offset, y + 140, 13, mist);
+    label(value, x + offset, y + 164, 19, ivory);
+  };
+  reading(0, TEXT("DISTANCE"), FString::Printf(TEXT("%.0f m"), displacement.Size()));
+  reading(116, TEXT("BEARING"), displacement.Size() < .5 ? FString(TEXT("—")) : bearingText(heading));
+  const Point station = ports[v.port].local(target);
+  const TCHAR* destination = station.x < 0 ? TEXT("Boat") : v.port == 2 ? TEXT("Winch")
+    : station.y < 0 ? TEXT("Market") : TEXT("Gear");
+  reading(233, sail ? TEXT("DEPTH") : TEXT("WALK TO"), sail ? sounding(here) : FString(destination));
+  rule(192);
+
+  label(TEXT("Fish market"), x, y + 220, 21, ivory);
+  label(FString::Printf(TEXT("New prices in %d:%02d"), seconds / 60, seconds % 60), right, y + 221, 14, mist, 1);
+  label(TEXT("PER FISH"), x, y + 256, 13, mist);
+  label(TEXT("HELD"), x + 142, y + 256, 13, mist, 1);
+  label(TEXT("BRINDLE"), x + 235, y + 256, 13, mist, 1);
+  label(TEXT("GLOAM"), right, y + 256, 13, mist, 1);
   for (int i = 0; i < static_cast<int>(UE_ARRAY_COUNT(species)); ++i) {
-    double at = y + 237 + 34 * i;
-    label(nameOf(species[i]), left, at, 16, v.cargo[i] ? ivory : mist);
-    label(FString::FromInt(v.cargo[i]), right, at, 16, ivory, 1);
+    const double row = y + 283 + i * 30;
+    const int a = v.quote(0, i), b = v.quote(1, i);
+    label(nameOf(species[i]), x, row, 16, v.cargo[i] ? ivory : mist);
+    label(FString::FromInt(v.cargo[i]), x + 142, row, 16, v.cargo[i] ? ivory : mist, 1);
+    label(FString::FromInt(a), x + 235, row, 16, a > b ? brass : ivory, 1, 0, a >= b);
+    label(FString::FromInt(b), right, row, 16, b > a ? brass : ivory, 1, 0, b >= a);
   }
-  stroke({left, y + 442}, {right, y + 442}, hairline);
-  label(TEXT("TODAY'S HOLD VALUE"), left, y + 475, 14, brass);
-  for (int i = 0; i < 2; ++i) {
-    label(nameOf(ports[i].name), left, y + 512 + i * 35, 17, ivory);
-    label(FString::Printf(TEXT("%d shells"), v.value(i)), right, y + 512 + i * 35, 17, ivory, 1);
+  rule(457);
+  label(TEXT("Hold payout"), x, y + 481, 17, ivory);
+  const int a = v.value(0), b = v.value(1);
+  label(FString::FromInt(a), x + 235, y + 481, 19, a > b ? brass : ivory, 1);
+  label(FString::FromInt(b), right, y + 481, 19, b > a ? brass : ivory, 1);
+  rule(505);
+
+  label(TEXT("Daily orders"), x, y + 532, 20, ivory);
+  label(TEXT("Bonus per lot"), right, y + 533, 14, mist, 1);
+  for (int port = 0; port < 2; ++port) {
+    const Order order = v.order(port);
+    const double row = y + 564 + port * 31;
+    label(port ? TEXT("Gloam") : TEXT("Brindle"), x, row, 16, mist);
+    label(orderText(order), x + 96, row, 16, ivory);
+    label(FString::Printf(TEXT("+%d shells"), order.bonus), right, row, 16, brass, 1);
   }
-  plate(left, y + 595, 10, 10, ivory, 1);
-  disc({left + 115, y + 600}, 6, ivory);
-  disc({left + 115, y + 600}, 3, ink);
-  label(TEXT("Port"), left + 20, y + 600, 15, mist);
-  label(TEXT("Fishing ground"), left + 132, y + 600, 15, mist);
+  rule(619);
+  label(hold(), x, y + 644, 18, ivory);
+  label(FString::Printf(TEXT("%d shells"), v.gold), right, y + 644, 18, brass, 1);
 }
 
 void FHelm::counter() {
   const bool selling = v.mode == Mode::Market;
-  const double height = selling ? 579 : 494;
+  const double table = selling ? 196 : 149;
+  const double height = selling ? 626 : 494;
   const double x = w / 2 - 350, y = (h - height) / 2, bottom = y + height;
   plate(0, 0, w, h, ink.CopyWithNewOpacity(.46f), 0);
   panel(x, y, 700, height, 17);
@@ -547,10 +848,18 @@ void FHelm::counter() {
   label(hold(), x + 664, y + 71, 16, mist, 1);
   stroke({x + 30, y + 105}, {x + 670, y + 105}, hairline);
 
-  label(selling ? TEXT("CATCH") : TEXT("EQUIPMENT"), x + 57, y + 131, 13, mist);
-  if (selling) label(TEXT("EACH"), x + 351, y + 131, 13, mist, 1);
-  label(selling ? TEXT("IN HOLD") : TEXT("FITTED"), x + 476, y + 131, 13, mist, 1);
-  label(selling ? TEXT("PAYOUT") : TEXT("NEXT TIER"), x + 642, y + 131, 13, mist, 1);
+  if (selling) {
+    const Order order = v.order(v.port);
+    plate(x + 27, y + 115, 646, 37, brass.CopyWithNewOpacity(.11f), 5);
+    label(TEXT("DAILY ORDER"), x + 44, y + 133, 14, brass);
+    label(orderText(order), x + 175, y + 133, 17, ivory);
+    label(FString::Printf(TEXT("+%d shells per lot"), order.bonus), x + 652, y + 133, 16, brass, 1);
+  }
+  const double headers = y + table - 18;
+  label(selling ? TEXT("CATCH") : TEXT("EQUIPMENT"), x + 57, headers, 13, mist);
+  if (selling) label(TEXT("EACH"), x + 351, headers, 13, mist, 1);
+  label(selling ? TEXT("IN HOLD") : TEXT("FITTED"), x + 476, headers, 13, mist, 1);
+  label(selling ? TEXT("PAYOUT") : TEXT("NEXT TIER"), x + 642, headers, 13, mist, 1);
   const int rows = selling ? 7 : 4;
   const double pitch = selling ? 44 : 56;
   const TCHAR* effects[] = {
@@ -559,7 +868,7 @@ void FHelm::counter() {
   };
   const TCHAR* tiers[] = {TEXT("Standard"), TEXT("I"), TEXT("II")};
   for (int i = 0; i < rows; ++i) {
-    const double row = y + 149 + (i + .5) * pitch;
+    const double row = y + table + (i + .5) * pitch;
     const bool selected = i == v.selection;
     const Tint fg = selected ? ink : ivory;
     if (selected) {
@@ -571,7 +880,7 @@ void FHelm::counter() {
     if (selling) {
       const int count = i ? v.cargo[i - 1] : v.count();
       const int price = i ? v.quote(v.port, i - 1) : 0;
-      const int payout = i ? count * price : v.value(v.port);
+      const int payout = i ? v.payout(v.port, i - 1) : v.value(v.port);
       label(i ? nameOf(species[i - 1]) : FString(TEXT("Entire hold")), x + 57, row, 18, fg);
       if (i) label(FString::FromInt(price), x + 351, row, 17, fg, 1);
       label(FString::FromInt(count), x + 476, row, 17, fg, 1);
@@ -594,7 +903,15 @@ void FHelm::counter() {
     else status = FString::Printf(TEXT("%d shells left after purchase"), v.gold - cost);
   } else if (!v.count()) status = TEXT("Your hold is empty");
   else if (v.selection && !v.cargo[v.selection - 1]) status = TEXT("None in the hold");
-  else status = TEXT("Prices change each day");
+  else {
+    const Order order = v.order(v.port);
+    const bool includesOrder = v.selection == 0 || v.selection == order.kind + 1;
+    const int lots = includesOrder ? v.cargo[order.kind] / order.quantity : 0;
+    if (lots) status = FString::Printf(TEXT("Payout includes %d bonus shells"), lots * order.bonus);
+    else if (includesOrder && v.cargo[order.kind])
+      status = FString::Printf(TEXT("Sell %s together to earn the bonus"), *orderText(order));
+    else status = TEXT("Prices and orders change each day");
+  }
   label(status, w / 2, bottom - 94, 16, v.noticeTime > 0 ? brass : mist, .5, 612);
   stroke({x + 30, bottom - 69}, {x + 670, bottom - 69}, hairline);
   hint(TEXT("W / S"), TEXT("Select"), x + 39, bottom - 35, 53);
@@ -604,12 +921,14 @@ void FHelm::counter() {
 
 void FHelm::fishing() {
   const Ground& site = grounds[v.ground];
+  // The six-metre fishing stage represents the water column at this buoy.
+  const double depth = surveyDepth(site.pos.x, site.pos.y) * v.hook.y / 6.;
   const bool fight = v.mode == Mode::Fight;
   const FString heading = fight && v.hooked >= 0
     ? nameOf(species[v.fish[v.hooked].kind]) : nameOf(site.name);
   panel(24, 23, 282, 54);
   label(heading, 42, 50, 19, ivory, 0, 158);
-  label(FString::Printf(TEXT("%.1f m"), v.hook.y), 287, 50, 17, brass, 1);
+  label(FString::Printf(TEXT("%.1f m"), depth), 287, 50, 17, brass, 1);
   panel(w - 277, 23, 253, 54);
   label(hold(), w - 258, 50, 16, ivory);
   hint(TEXT("ESC"), TEXT("Back"), w - 130, 50, 43);
@@ -637,12 +956,18 @@ void FHelm::fishing() {
   gauge(24, TEXT("Landing"), v.progress, brass);
   gauge(w - 290, v.tension >= .8 ? TEXT("Line at risk") : TEXT("Tension"), v.tension,
         v.tension >= .8 ? Signal : ivory);
-  command(TEXT("SPACE / LMB"), nameOf(v.objective()), h - 64, v.running ? Signal : brass);
+  const bool warning = !v.running && v.phaseLeft <= .32;
+  const TCHAR* phase = v.running ? (v.pullSide > 0 ? TEXT("Pulling right") : TEXT("Pulling left")) : TEXT("Lull");
+  const Tint accent = v.running || warning ? Signal : brass;
+  panel(w / 2 - 113, h - 121, 226, 40);
+  label(phase, w / 2 - 94, h - 101, 16, ivory);
+  label(FString::Printf(TEXT("%.1f s"), v.phaseLeft), w / 2 + 94, h - 101, 17, accent, 1);
+  command(TEXT("SPACE / LMB"), nameOf(v.objective()), h - 52, accent);
 }
 } // namespace HelmUI
 
 void DrawHelm(UCanvas* Surface, const Fshing::Voyage& V, UTexture2D* Logo,
-  bool bTitle, bool bPaused, bool bMuted, bool bContrast, bool bReduced, bool bChart) {
+  bool bTitle, bool bPaused, bool bMuted, bool bContrast, bool bReduced, bool bChart, UTexture2D* ChartPaper) {
   if (!Surface || !Surface->Canvas || Surface->ClipX <= 0 || Surface->ClipY <= 0 ||
       !GEngine || !UEngine::GetMediumFont()) return;
   HelmUI::FHelm helm(*Surface, V, bContrast);
@@ -651,7 +976,7 @@ void DrawHelm(UCanvas* Surface, const Fshing::Voyage& V, UTexture2D* Logo,
   else if (bPaused) helm.pause(bMuted, bReduced);
   else if (V.mode == Mode::Market || V.mode == Mode::Gear) helm.counter();
   else if (V.mode == Mode::Dive || V.mode == Mode::Fight) helm.fishing();
-  else if (bChart) helm.chart();
+  else if (bChart) helm.chart(ChartPaper);
   else helm.navigation(bMuted);
   helm.flush();
 }
