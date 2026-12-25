@@ -1,6 +1,6 @@
 """Graded water grid, curved wake strips, fine fishing line and air beads."""
 import bpy
-from math import sin, cos, pi
+from math import sin
 
 
 def build(name):
@@ -12,7 +12,15 @@ def build(name):
         bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.009, depth=1)
         return
     vertices, faces = [], []
-    if name == "Water":
+    if name == "Skylight":
+        # Bend the distant scattering surface into the ceiling so no horizon
+        # cuts through the water column at the far edge of the seabed.
+        for x, z in [(-6,.16), (5,.16), (11,.1), (15,-.7), (17,-2), (18,-5), (18,-13)]:
+            i = len(vertices)
+            vertices.extend([(x, -26, z), (x, 26, z)])
+            if i:
+                faces.append((i-2, i-1, i+1, i))
+    elif name == "Water":
         # Dense in the playable area. Wider intervals beyond the shore.
         coords = [i * 0.83 + (1 if i > 0 else -1) * max(0, abs(i) - 175)**2 * 0.86
                   for i in range(-204, 205)]
@@ -29,7 +37,7 @@ def build(name):
                 t = j / 60
                 for k in range(4):
                     side = 0.2 + 1.56 * min(t * 4, 1) + 3.3 * t
-                    width = (k - 1.5) * (0.06 + 0.55 * t)
+                    width = (k - 1.5) * (0.06 + 0.55 * t) * (1 + .28*sin(33*t+sign) + .18*sin(71*t))
                     vertices.append((3.54 - 18 * t, sign * (side + width), 0.09))
                     i = len(vertices) - 1
                     if j and k:

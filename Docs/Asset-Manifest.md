@@ -452,3 +452,20 @@ The saved mute and volume controls apply to the synthesized master gain and to b
 - `output/imagegen/` is retained as the human-reviewable authoring record and is not included by Vite unless explicitly imported.
 - CSS uses the generated panel, button, and icon atlas directly. It supplies layout, responsive behavior, text, focus, disabled, high-contrast, and reduced-motion states.
 - Canvas rendering may transform, crop, flip, key, and scale generated game sprites and may draw transient simulation effects. It does not synthesize authored interface imagery.
+
+## The Sound • Unreal 5 desktop edition
+
+Only the Unreal build cooks `Unreal/Content/Sound`. Source geometry is authored in Blender using the reproducible scripts under `Unreal/Art`. Geometry uses metres in Blender and centimetres in Unreal. Each named object set becomes one static mesh package. The source art at `src/assets/player-boat.png`, the two dock paintings, rig icon, fish sheets and fishing backgrounds provided the visual references.
+
+| Authoring file | Cooked assets | Use |
+| --- | --- | --- |
+| fleet.py | Boat, Buoy, Skipper, LeftLeg, RightLeg, Fishmonger, Mechanic, Hook | Fishing boat, marker, articulated player, vendors and tackle |
+| fleet.py | Bluegill, Perch, Pike, Snapper, Kingfish, Tuna | Six fish with procedural tail movement |
+| port.py | Brindle, Gloam, Rig, Pine, Rock | Towns, offshore platform and instanced shore dressing |
+| basin.py | Coast, Seabed | Landforms, vegetation and underwater stage |
+| reefs.py | Snags, Wreck, Reef, Legs | Submerged features for the four habitats |
+| effects.py | Water, Wake, Bubble, Line, Skylight | Surface grid, foam strips, air bubbles, fishing cord and underwater light |
+| materials.py | M_Paint, M_Scale, M_Sea, M_Foam, M_Bed, M_Cord, M_Air, M_Depth | Lit material separation, wave displacement, water normals, weathering and underwater scattering |
+| src/assets/fshing-wordmark.png | Wordmark | Existing transparent title texture imported as non-streaming UI art |
+
+The material bake preserves linear base colour, metallic, roughness and emission from Principled materials along with split normals. Unreal supplies atmospheric sky, clouds, indirect light, reflections, shadows, exposure and grading. The runtime mixer in `Soundscape.cpp` synthesizes non-musical effects from speed, walking, water and line events. No recorded music, additional sound files or external asset packs are required. See [the Unreal workflow](../Unreal/SKILL.md) for regeneration.

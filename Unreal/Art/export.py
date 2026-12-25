@@ -1,22 +1,21 @@
 """Run with blender -b -t 4 --factory-startup -P export.py [-- Boat Rig ...]."""
 import importlib
-import math
 from pathlib import Path
 import struct
 import sys
 
 import bpy
-from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "Build"
 OUT.mkdir(exist_ok=True)
 GROUPS = {
-    "fleet": "Boat Buoy Skipper LeftLeg RightLeg Bluegill Perch Pike Snapper Kingfish Tuna Hook",
+    "fleet": "Boat Buoy Skipper Fishmonger Mechanic LeftLeg RightLeg Bluegill Perch Pike Snapper Kingfish Tuna Hook",
     "port": "Brindle Gloam Rig Pine Rock",
     "basin": "Coast Seabed",
-    "effects": "Water Wake Line Bubble",
+    "effects": "Water Wake Line Bubble Skylight",
+    "reefs": "Snags Wreck Reef Legs",
 }
 CORNER = struct.Struct("<I9f")
 POSITION = struct.Struct("<3f")
