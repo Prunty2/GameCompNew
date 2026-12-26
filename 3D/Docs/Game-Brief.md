@@ -20,6 +20,8 @@ Use the original blue hull, raked ivory cabin, boom and stern crate as the boat 
 
 Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens a chart and compares both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause.
 
+Near shore and piers, the sailing camera aims closer to the boat to keep the stern in view during turns and orbits. Where cliffs block the view, the camera rises and widens its field of view as it moves closer.
+
 Use **WASD** to steer the hook in the underwater view. A fish within 0.47 m takes the hook. Hold **Space** or the left mouse button to reel during a lull. Release during a run. Counter the fish’s pull with the indicated A or D to hold your gain and reel up to 28% faster during the next lull. An unopposed run takes 7% of landing progress per second. The length of each phase varies by up to 12%. A full strain meter snaps the line. Reeling has a 45-second limit. The skipper may try again at the same buoy after a loss.
 
 On foot, **W** is inland, **S** is toward the boat, **A/D** cross the quay and **Shift** sprints. Walk up to a stall and press **E**, then **W/S** and **E** to choose and confirm. Each stall honours its quote while open. At the rig, start the winch, catch a tuna at Rig Deep and bring the tag to the winch for 150 shells. The tag survives selling the fish. Completion keeps all sites open.
