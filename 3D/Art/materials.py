@@ -150,7 +150,7 @@ if not os.environ.get("FSHING_SHADER"):
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
-    task.set_editor_property("filename", str(root.parent / "src" / "assets" / "fshing-wordmark.png"))
+    task.set_editor_property("filename", str(root / "Art" / "Brand" / "fshing-wordmark.png"))
     task.set_editor_property("destination_path", folder)
     task.set_editor_property("destination_name", "Wordmark")
     assets.import_asset_tasks([task])

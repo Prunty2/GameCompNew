@@ -1,4 +1,4 @@
-// clang++ -std=c++20 -Wall -Wextra -Werror Unreal/{Source/Fshing/Voyage,Tests/voyage_test}.cpp -o /tmp/voyage && /tmp/voyage
+// clang++ -std=c++20 -Wall -Wextra -Werror 3D/{Source/Fshing/Voyage,Tests/voyage_test}.cpp -o /tmp/voyage && /tmp/voyage
 #include "VoyageReplay.h"
 
 #include <algorithm>

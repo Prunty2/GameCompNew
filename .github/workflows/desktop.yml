@@ -13,6 +13,10 @@ permissions:
   contents: read
   actions: read
 
+defaults:
+  run:
+    working-directory: 2D
+
 jobs:
   windows-browser:
     runs-on: windows-latest
@@ -23,6 +27,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: 2D/package-lock.json
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run test:e2e
@@ -30,7 +35,7 @@ jobs:
         if: failure()
         with:
           name: Windows-browser-test-results
-          path: test-results/
+          path: 2D/test-results/
   windows:
     # Draft iterations run the broad browser suite; request native packaging
     # explicitly while the hosted WebView2 automation limitation is unresolved.
@@ -43,10 +48,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: 2D/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: 2D/src-tauri -> target
           cache-on-failure: true
       - run: npm ci
       - run: npm run check
@@ -61,7 +67,7 @@ jobs:
           name: FSHING-Windows-x64
           run-id: ${{ inputs.installer_run_id }}
           github-token: ${{ github.token }}
-          path: previous-desktop-build
+          path: 2D/previous-desktop-build
       - name: Install the packaged app
         shell: pwsh
         run: |
@@ -115,8 +121,8 @@ jobs:
         with:
           name: FSHING-Windows-x64
           path: |
-            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-            previous-desktop-build/**/bundle/nsis/*-setup.exe
-            test-results/
-            native-test-results/
+            2D/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+            2D/previous-desktop-build/**/bundle/nsis/*-setup.exe
+            2D/test-results/
+            2D/native-test-results/
           if-no-files-found: warn

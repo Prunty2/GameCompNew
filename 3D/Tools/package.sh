@@ -7,7 +7,7 @@ engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}/Engine"
 catalog="$PWD/Build/Mac/Resources/Assets.xcassets"
 mkdir -p "$catalog/AppIcon.appiconset" "$PWD/Intermediate"
 icons=$(mktemp -d "$PWD/Intermediate/Icons.XXXXXX")
-iconutil -c iconset ../src-tauri/icons/icon.icns -o "$icons/Fshing.iconset"
+iconutil -c iconset Art/Brand/icon.icns -o "$icons/Fshing.iconset"
 cp "$icons/Fshing.iconset/"*.png "$catalog/AppIcon.appiconset/"
 cp "$engine/Build/Mac/Resources/Assets.xcassets/Contents.json" "$catalog/"
 cp "$engine/Build/Mac/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json" "$catalog/AppIcon.appiconset/"

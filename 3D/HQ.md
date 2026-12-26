@@ -28,15 +28,15 @@ See [SKILL.md](SKILL.md) for repeatable verification, export and handoff.
 
 ## Original release evidence for PR #147
 
-The signed Mac Development app at `Unreal/StagedBuilds/Mac/Fshing.app` contains game data, the existing fish icon and the cloud material. It is local to this machine and excluded from Git. The editor and the app both ran the route. The final native review delivered the tag, received 150 shells, finished with 179 shells and landed a further catch after the award. The controller test covered Enter, Tab, P, M, H, R, E and W at 1152 × 864. The chart, shops, underwater fights and camera were reviewed visually. The tests simulate game or controller input. No manual listening test, extended session, Windows packaging, notarization or external playtest was performed.
+The signed Mac Development app at `3D/StagedBuilds/Mac/Fshing.app` contains game data, the existing fish icon and the cloud material. It is local to this machine and excluded from Git. The editor and the app both ran the route. The final native review delivered the tag, received 150 shells, finished with 179 shells and landed a further catch after the award. The controller test covered Enter, Tab, P, M, H, R, E and W at 1152 × 864. The chart, shops, underwater fights and camera were reviewed visually. The tests simulate game or controller input. No manual listening test, extended session, Windows packaging, notarization or external playtest was performed.
 
-From the repository root the final checks were as follows.
+Run the 3D commands from the repository root and npm commands from `2D/`.
 
 | Command | Outcome |
 | --- | --- |
-| `Unreal/Tools/build.sh` | Editor build passed |
-| `Unreal/Tools/package.sh` | Mac cook and stage passed, local code signature verified |
-| `Unreal/Tools/review.sh "$PWD/Unreal/StagedBuilds/Mac/Fshing.app/Contents/MacOS/Fshing"` | Sanitized C++ checks and both in-game runs passed. 140.79 seconds of simulated play |
+| `3D/Tools/build.sh` | Editor build passed |
+| `3D/Tools/package.sh` | Mac cook and stage passed, local code signature verified |
+| `3D/Tools/review.sh "$PWD/3D/StagedBuilds/Mac/Fshing.app/Contents/MacOS/Fshing"` | Sanitized C++ checks and both in-game runs passed. 140.79 seconds of simulated play |
 | `npm run check` | TypeScript and 179 unit tests passed |
 | `npm run build` | Browser production build passed |
 | `npm run test:e2e` | 43 of 44 passed twice. The original line-snap test missed the transient retracting state at e2e/game.spec.ts line 522 |
@@ -75,10 +75,10 @@ The final Mac Development build passed the local signature check. The cooked gam
 
 | Command from project root | Result |
 | --- | --- |
-| `Unreal/Tools/build.sh` | Passed on UE 5.9 |
-| `Unreal/Tools/package.sh` | Passed. The final cook reported zero errors and zero warnings |
-| `codesign --verify --deep --strict Unreal/StagedBuilds/Mac/Fshing.app` | Passed on this Mac |
-| `Unreal/Tools/review.sh "$PWD/Unreal/StagedBuilds/Mac/Fshing.app/Contents/MacOS/Fshing"` | ASan and UBSan suites passed. Captured 18 campaign and 3 controller views. The controller test exercised steering, braking, reverse, walking, settings and reload on a private slot |
+| `3D/Tools/build.sh` | Passed on UE 5.9 |
+| `3D/Tools/package.sh` | Passed. The final cook reported zero errors and zero warnings |
+| `codesign --verify --deep --strict 3D/StagedBuilds/Mac/Fshing.app` | Passed on this Mac |
+| `3D/Tools/review.sh "$PWD/3D/StagedBuilds/Mac/Fshing.app/Contents/MacOS/Fshing"` | ASan and UBSan suites passed. Captured 18 campaign and 3 controller views. The controller test exercised steering, braking, reverse, walking, settings and reload on a private slot |
 | `npm run check` and `npm run build` | Type checking, 179 unit tests and production build passed |
 | `npm run test:e2e` | 43 of 44 passed. The same browser line-snap assertion at e2e/game.spec.ts line 522 fails in the original build and in the isolated main-branch reproduction above |
 
