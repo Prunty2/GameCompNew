@@ -34,7 +34,7 @@ void ASoundHUD::ReviewInput() {
       : EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown), TEXT("cursor capture"));
   };
   if (Frame == 54 || Frame == 66 || Frame == 90) ExpectCursor(true);
-  if (Frame == 60 || Frame == 73 || Frame == 102) ExpectCursor(false);
+  if (Frame == 60 || Frame == 72 || Frame == 102) ExpectCursor(false);
   Tap(55, EKeys::Enter);
   if (Frame == 60) Expect(!bTitle, TEXT("enter"));
   Tap(62, EKeys::Tab);
