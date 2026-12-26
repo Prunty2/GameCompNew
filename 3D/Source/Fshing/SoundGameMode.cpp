@@ -26,17 +26,33 @@ void ASoundHUD::BeginPlay() {
 #endif
   if (!bReview) LoadProgress();
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ASoundHUD::Suspend);
-  PlayerOwner->SetShowMouseCursor(false);
+  UpdateCursor();
   Logo = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Sound/Wordmark.Wordmark"));
   ChartPaper = MakeChartPaper();
   Harbor.Create(PlayerOwner);
   Harbor.Update(Run, 0, true, bReduced, 0);
 }
 
+void ASoundHUD::UpdateCursor() {
+  using Fshing::Mode;
+  const bool bMenu = bTitle || bStopped || bChart || Run.mode == Mode::Market || Run.mode == Mode::Gear;
+  if (PlayerOwner->ShouldShowMouseCursor() == bMenu) return;
+
+  PlayerOwner->SetShowMouseCursor(bMenu);
+  if (bMenu) {
+    PlayerOwner->SetInputMode(FInputModeGameAndUI()
+      .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock)
+      .SetHideCursorDuringCapture(false));
+  } else {
+    PlayerOwner->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
+  }
+}
+
 void ASoundHUD::Suspend() {
   if (!bReview && !bTitle) {
     bStopped = true;
     bChart = false;
+    UpdateCursor();
     SaveProgress();
   }
 }
@@ -110,6 +126,7 @@ void ASoundHUD::Tick(float DeltaSeconds) {
   if (!PlayerOwner || !HasActorBegunPlay()) return;
   if (bReview) ReviewFrame();
   else HandleKeys(bInputReview ? 1.f / 60 : DeltaSeconds);
+  UpdateCursor();
 #if !UE_BUILD_SHIPPING
   if (bInputReview) ReviewInput();
 #endif
