@@ -38,9 +38,14 @@ void ASoundHUD::ReviewInput() {
   Tap(55, EKeys::Enter);
   if (Frame == 60) Expect(!bTitle, TEXT("enter"));
   Tap(62, EKeys::Tab);
-  if (Frame == 66) {
+  if (Frame == 64) {
     Expect(bChart, TEXT("chart"));
     FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/TEXT("17-Chart43.png"),true,false);
+  }
+  Tap(65, EKeys::SpaceBar);
+  if (Frame == 67) {
+    Expect(bChart && bPrices && Run.groundSpeed() == 0, TEXT("chart prices"));
+    FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/TEXT("22-Prices.png"),true,false);
   }
   Tap(68, EKeys::Tab);
   Tap(72, EKeys::P);

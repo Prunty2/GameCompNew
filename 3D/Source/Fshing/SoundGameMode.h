@@ -40,7 +40,7 @@ private:
   UPROPERTY() TObjectPtr<UTexture2D> Logo;
   UPROPERTY(Transient) TObjectPtr<UTexture2D> ChartPaper;
   bool bTitle = true, bStopped = false, bMuted = false, bContrast = false;
-  bool bReduced = false, bChart = false, bReview = false;
+  bool bReduced = false, bChart = false, bPrices = false, bReview = false;
   float Orbit = 0;
   unsigned LastSave = 0;
 #if !UE_BUILD_SHIPPING

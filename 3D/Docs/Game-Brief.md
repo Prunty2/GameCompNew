@@ -18,7 +18,7 @@ Use the original blue hull, raked ivory cabin, boom and stern crate as the boat 
 | Oil Rig | 20, 115 | Winch and trophy hand-in | Line II to start winch |
 | Rig Deep | 20, 70 | Kingfish, Tuna | Line II and active winch |
 
-Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens a chart and compares both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause. The title, chart, pause, market and outfitter screens show the cursor and let it leave the game window. Returning to play hides and captures it again.
+Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens the chart. Press **Space** there to compare both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause. The title, chart, pause, market and outfitter screens show the cursor and let it leave the game window. Returning to play hides and captures it again.
 
 Use **WASD** to steer the hook in the underwater view. A fish within 0.47 m takes the hook. Hold **Space** or the left mouse button to reel during a lull. Release during a run. Counter the fish’s pull with the indicated A or D to hold your gain and reel up to 28% faster during the next lull. An unopposed run takes 7% of landing progress per second. The length of each phase varies by up to 12%. A full strain meter snaps the line. Reeling has a 45-second limit. The skipper may try again at the same buoy after a loss.
 
@@ -59,3 +59,7 @@ Each town offers one daily order. Sell both fish together. Each complete pair in
 | 8 | Tuna | Bluegill |
 
 Pair bonuses in shells are 20 for Bluegill, 24 for Perch, 44 for Pike, 36 for Snapper, 56 for Kingfish and 98 for Tuna.
+
+### Interface at play distance
+
+At sea, the compass shows speed in knots. Its outer arc shows remaining boost and the dot below shows rudder position. Stopping distance appears above the docking speed limit. Pause shows controls for the current activity. **Tab** opens the route and daily orders. **Space** switches between route and prices while the chart is open. At the market, + amounts are stack payouts including bonuses. Empty rows show unit prices. At the outfitter, each filled mark represents one fitted tier. During a run, release the reel and lean toward the arrow with the displayed key.
