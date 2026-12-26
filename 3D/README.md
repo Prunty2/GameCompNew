@@ -13,6 +13,6 @@ Install Unreal Engine 5.9 and Xcode with the Metal toolchain. From this folder, 
 
 ## Controls
 
-Press Enter. Use W for thrust and A/D for the rudder. Use S to back up. Start braking with Space at the approach cue, then press E to cast. Move the hook with WASD. Hold Space or left click to reel, then release and lean with the indicated A or D when the fish runs. Tab shows the depth chart, your course, daily orders and prices. Deliver matching pairs together to earn the bonus. Approach the end of a pier, slow down, press E and walk inland to the market. P opens pause and accessibility settings.
+Press Enter. Use W for thrust and A/D for the rudder. Use S to back up. Start braking with Space at the approach cue, then press E to cast. Move the hook with WASD. Hold Space or left click to reel, then release and lean with the indicated A or D when the fish runs. Tab shows the depth chart, course and daily orders. Press Space on the chart to compare prices. Deliver matching pairs together to earn the bonus. Approach the end of a pier, slow down, press E and walk inland to the market. P opens pause and accessibility settings.
 
 See the [build and playtest workflow](SKILL.md), [studio board](HQ.md) and [chart, controls and prices](Docs/Game-Brief.md#3d-chart-and-controls).

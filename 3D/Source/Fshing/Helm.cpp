@@ -202,11 +202,50 @@ struct FHelm {
   }
 
   void meter(double x, double y, double width, double fraction, Tint color) {
-    plate(x, y, width, 7, hairline, 3.5);
+    plate(x, y, width, 7, mist.CopyWithNewOpacity(.16f), 3.5);
     plate(x, y, width * FMath::Clamp(fraction, 0., 1.), 7, color, 3.5);
   }
 
   FString hold() const { return FString::Printf(TEXT("Hold   %d / %d"), v.count(), v.capacity()); }
+
+  void catchIcon(Vec p, Tint color) {
+    triangle(p + Vec(-8, 0), p + Vec(-17, -8), p + Vec(-17, 8), color);
+    plate(p.X - 9, p.Y - 7, 24, 14, color, 7);
+    triangle(p + Vec(-5, -5), p + Vec(-3, -11), p + Vec(6, -5), color);
+    disc(p + Vec(9, -1), 2, color == ink ? brass : ink);
+  }
+
+  void gearIcon(Vec p, int kind, Tint fg, Tint bg) {
+    if (kind == 0) {
+      // Hook eye, shank and barb.
+      disc(p + Vec(9, -14), 5, fg);
+      disc(p + Vec(9, -14), 2, bg);
+      stroke(p + Vec(9, -10), p + Vec(9, 5), fg, 3);
+      for (int a = 0; a < 180; a += 15)
+        stroke(p + Vec(0, 5) + direction(a) * 9, p + Vec(0, 5) + direction(a + 15) * 9, fg, 3);
+      triangle(p + Vec(-11, 6), p + Vec(-10, -6), p + Vec(-4, 2), fg);
+    } else if (kind == 1) {
+      disc(p, 15, fg);
+      disc(p, 12, bg);
+      for (int a = 0; a < 360; a += 60) disc(p + direction(a) * 8, 2.5, fg);
+      stroke(p, p + Vec(14, 13), fg, 3);
+      disc(p, 4, fg);
+      disc(p + Vec(14, 13), 4, fg);
+    } else if (kind == 2) {
+      for (int a = -90; a < 270; a += 120) {
+        const Vec tip = p + direction(a) * 12;
+        disc(tip, 6, fg);
+        triangle(p, tip + direction(a + 90) * 6, tip - direction(a + 90) * 6, fg);
+      }
+      disc(p, 5, fg);
+      disc(p, 2, bg);
+    } else {
+      plate(p.X - 17, p.Y - 13, 34, 26, fg, 3);
+      plate(p.X - 14, p.Y - 10, 28, 20, bg, 1);
+      for (int side : {-1, 1})
+        stroke(p + Vec(-14, side * 10), p + Vec(14, -side * 10), fg, 3);
+    }
+  }
 
   void opening(UTexture2D* logo);
   void pause(bool muted, bool reduced);
@@ -214,8 +253,8 @@ struct FHelm {
   void instruments();
   void markers();
   void compass(Vec center);
-  void chart(UTexture2D* paper);
-  void chartLegend(Vec at);
+  void chart(UTexture2D* paper, bool prices);
+  void chartLegend(Vec at, bool prices);
   void drawPort(int index, Vec origin, double zoom);
   void chartFrame(Vec top, Vec bottom, double zoom);
   void counter();
@@ -252,31 +291,51 @@ void FHelm::opening(UTexture2D* logo) {
   }
   label(TEXT("T H E    S O U N D"), cx, sub + 2, 21, ink, .5, 198);
   label(TEXT("T H E    S O U N D"), cx, sub, 21, ivory, .5, 198);
-  const double y = h - 107;
-  plate(cx - 139, y - 23, 278, 59, Bronze, 14);
-  plate(cx - 139, y - 28, 278, 59, brass, 14);
-  rose({cx - 108, y + 1}, 16);
-  label(TEXT("Set sail"), cx, y, 25, ink, .5);
-  label(TEXT("Press Enter or left-click to play"), cx, y + 61, 16, ivory, .5);
+  command(TEXT("ENTER / LMB"), TEXT("Set sail"), h - 82, brass);
 }
 
 void FHelm::pause(bool muted, bool reduced) {
-  const double cx = w / 2, y = h / 2 - 229, left = cx - 179;
-  plate(0, 0, w, h, ink.CopyWithNewOpacity(.58f), 0);
-  panel(cx - 214, y, 428, 458, 17);
-  rose({cx, y + 43}, 21);
-  label(TEXT("Voyage paused"), cx, y + 91, 32, ivory, .5);
-  stroke({left, y + 128}, {cx + 179, y + 128}, hairline);
+  const double cx = w / 2, y = h / 2 - 215, left = cx - 320;
+  plate(0, 0, w, h, ink.CopyWithNewOpacity(.54f), 0);
+  panel(cx - 360, y, 720, 430, 18);
+  rose({left + 18, y + 51}, 20);
+  label(TEXT("Paused"), left + 55, y + 51, 32, ivory);
+  label(TEXT("CONTROLS"), cx + 40, y + 54, 15, brass);
+  stroke({cx, y + 34}, {cx, y + 312}, hairline);
   auto setting = [&](double at, FStringView shortcut, FStringView title, bool enabled) {
     hint(shortcut, title, left, y + at);
-    label(enabled ? TEXT("ON") : TEXT("OFF"), cx + 177, y + at, 15, enabled ? brass : mist, 1);
+    const double x = cx - 85;
+    plate(x, y + at - 11, 44, 22, enabled ? brass : hairline, 11);
+    disc({x + (enabled ? 33 : 11), y + at}, 8, enabled ? ink : ivory);
+    label(enabled ? TEXT("On") : TEXT("Off"), x - 10, y + at, 14, ivory, 1);
   };
-  setting(163, TEXT("M"), TEXT("Mute audio"), muted);
-  setting(209, TEXT("H"), TEXT("High contrast"), contrast);
-  setting(255, TEXT("R"), TEXT("Reduced motion"), reduced);
-  stroke({left, y + 289}, {cx + 179, y + 289}, hairline);
-  command(TEXT("P / ESC"), TEXT("Resume"), y + 346, brass);
-  hint(TEXT("Q"), TEXT("Quit game"), cx - 56, y + 415);
+  setting(129, TEXT("M"), TEXT("Mute"), muted);
+  setting(201, TEXT("H"), TEXT("High contrast"), contrast);
+  setting(273, TEXT("R"), TEXT("Reduced motion"), reduced);
+  if (v.mode == Mode::Sail) {
+    hint(TEXT("W / S"), TEXT("Thrust / reverse"), cx + 40, y + 105, 64);
+    hint(TEXT("A / D"), TEXT("Steer  /  rudder dot"), cx + 40, y + 149, 64);
+    hint(TEXT("SPACE"), TEXT("Brake"), cx + 40, y + 193, 64);
+    hint(TEXT("SHIFT"), TEXT("Boost  /  outer arc"), cx + 40, y + 237, 64);
+    hint(TEXT("RMB"), TEXT("Orbit camera"), cx + 40, y + 281, 64);
+  } else if (v.mode == Mode::Walk) {
+    hint(TEXT("W / S"), TEXT("Inland / pier"), cx + 40, y + 129, 64);
+    hint(TEXT("A / D"), TEXT("Walk across"), cx + 40, y + 177, 64);
+    hint(TEXT("SHIFT"), TEXT("Sprint"), cx + 40, y + 225, 64);
+    hint(TEXT("E"), TEXT("Interact"), cx + 40, y + 273, 64);
+  } else if (v.mode == Mode::Dive || v.mode == Mode::Fight) {
+    hint(TEXT("WASD"), TEXT("Steer hook"), cx + 40, y + 129, 64);
+    hint(TEXT("SPACE / LMB"), TEXT("Reel during lulls"), cx + 40, y + 181, 105);
+    hint(TEXT("A / D"), TEXT("Counter the pull"), cx + 40, y + 233, 64);
+    hint(TEXT("ESC"), TEXT("Leave"), cx + 40, y + 285, 64);
+  } else {
+    hint(TEXT("W / S"), TEXT("Select"), cx + 40, y + 129, 64);
+    hint(TEXT("E"), TEXT("Confirm"), cx + 40, y + 201, 64);
+    hint(TEXT("ESC"), TEXT("Back"), cx + 40, y + 273, 64);
+  }
+  stroke({left, y + 337}, {cx + 320, y + 337}, hairline);
+  hint(TEXT("Q"), TEXT("Quit"), left, y + 382);
+  command(TEXT("P / ESC"), TEXT("Resume"), y + 382, brass);
 }
 
 void FHelm::compass(Vec center) {
@@ -307,54 +366,40 @@ void FHelm::compass(Vec center) {
 }
 
 void FHelm::instruments() {
-  panel(91, h - 151, 278, 127);
-  compass({92, h - 87});
-  const double left = 176, right = 351;
-  label(bearingText(v.yaw), left, h - 131, 17, ivory);
-  label(TEXT("DEPTH"), left + 63, h - 131, 12, mist);
-  label(sounding(v.boat), right, h - 131, 16, ivory, 1);
-  label(TEXT("STOPPING DIST."), left, h - 106, 13, mist);
-  label(FString::Printf(TEXT("%.1f m"), v.stoppingDistance()), right, h - 106, 16, ivory, 1);
-  stroke({left, h - 91}, {right, h - 91}, hairline);
-  const double center = 301;
-  label(TEXT("RUDDER"), left, h - 72, 13, mist);
-  stroke({center - 50, h - 72}, {right, h - 72}, hairline, 3);
-  for (int i : {-1, 0, 1}) stroke({center + 50 * i, h - 76}, {center + 50 * i, h - 68}, mist);
-  const double helm = center + v.rudder * 49;
-  stroke({center, h - 72}, {helm, h - 72}, brass, 4);
-  disc({helm, h - 72}, 4, ivory);
-  label(v.boosting ? TEXT("BOOSTING") : TEXT("BOOST"), left, h - 46, 13, brass);
-  meter(center - 50, h - 50, 100, v.charge, brass);
-
-  const double controls = w - 307;
-  panel(controls, h - 151, 283, 127);
-  hint(TEXT("W / S"), TEXT("Thrust"), controls + 15, h - 124, 54);
-  hint(TEXT("A / D"), TEXT("Rudder"), controls + 150, h - 124, 54);
-  hint(TEXT("SPACE"), TEXT("Brake"), controls + 15, h - 87, 54);
-  hint(TEXT("SHIFT"), TEXT("Boost"), controls + 150, h - 87, 54);
-  hint(TEXT("RMB"), TEXT("Orbit"), controls + 15, h - 50, 54);
-  hint(TEXT("P"), TEXT("Pause"), controls + 150, h - 50, 54);
+  const Vec center(102, h - 102);
+  compass(center);
+  // Outer charge arc and a sliding rudder index share the compass bezel.
+  for (int i = 0; i < 36; ++i) {
+    const double a = 36 + 3. * i;
+    stroke(center + direction(a) * 73, center + direction(a + 2.5) * 73, ink, 9);
+    if (i < v.charge * 36)
+      stroke(center + direction(a) * 73, center + direction(a + 2.5) * 73, v.boosting ? ivory : brass, 5);
+  }
+  const double x = center.X + 40 * v.rudder;
+  stroke({center.X - 41, h - 18}, {center.X + 41, h - 18}, ink, 5);
+  disc({x, h - 18}, 6, ink);
+  disc({x, h - 18}, 4, ivory);
+  if (v.groundSpeed() > slowSpeed) {
+    plate(180, h - 119, 132, 35, ink, 17);
+    label(FString::Printf(TEXT("Stop  %.1f m"), v.stoppingDistance()), 246, h - 102, 16, ivory, .5);
+  }
 }
 
 void FHelm::navigation(bool muted) {
   const bool sail = v.mode == Mode::Sail;
   const FString objective = nameOf(v.objective());
-  const FString location = sail ? TEXT("THE SOUND") : nameOf(ports[v.port].name).ToUpper();
-  const FString day = FString::Printf(TEXT("DAY %02d    /    %s"), v.day, *location);
-  const double logWidth = FMath::Clamp(FMath::Max(widthOf(objective, 19), widthOf(day, 13)) + 83, 302., 506.);
-  panel(24, 23, logWidth, 73);
-  rose({56, 59}, 20);
-  label(day, 88, 45, 13, brass, 0, logWidth - 82);
-  label(objective, 88, 71, 19, ivory, 0, logWidth - 82);
-
+  const double logWidth = FMath::Min(425., widthOf(objective, 18)) + 72;
+  plate(24, 24, logWidth, 46, ink, 23);
+  rose({49, 47}, 16);
+  label(objective, 76, 47, 18, ivory, 0, logWidth - 69);
   const double corner = w - 24;
-  panel(corner - 257, 23, 257, 55);
-  label(hold(), corner - 237, 50, 17, v.count() == v.capacity() ? brass : ivory);
-  stroke({corner - 129, 36}, {corner - 129, 65}, hairline);
-  hint(TEXT("TAB"), TEXT("Chart"), corner - 113, 50, 44);
+  plate(corner - 214, 24, 214, 46, ink, 23);
+  catchIcon({corner - 185, 47}, v.count() == v.capacity() ? brass : ivory);
+  label(FString::Printf(TEXT("%d/%d"), v.count(), v.capacity()), corner - 160, 47, 17, ivory);
+  hint(TEXT("TAB"), TEXT("Chart"), corner - 109, 47, 42);
   if (muted) {
-    panel(corner - 105, 86, 105, 37);
-    hint(TEXT("M"), TEXT("Muted"), corner - 95, 105);
+    plate(corner - 104, 78, 104, 37, ink, 18);
+    hint(TEXT("M"), TEXT("Muted"), corner - 95, 97);
   }
 
   markers();
@@ -362,14 +407,11 @@ void FHelm::navigation(bool muted) {
   if (sail) {
     instruments();
   } else {
-    panel(24, h - 72, 192, 49);
-    label(FString::Printf(TEXT("%d shells"), v.gold), 120, h - 48, 19, brass, .5, 170);
-    panel(corner - 500, h - 72, 500, 49);
-    hint(TEXT("WASD"), TEXT("Walk"), corner - 480, h - 48, 59);
-    hint(TEXT("W"), TEXT("Inland"), corner - 346, h - 48);
-    hint(TEXT("E"), TEXT("Interact"), corner - 230, h - 48);
-    hint(TEXT("P"), TEXT("Pause"), corner - 98, h - 48);
+    plate(24, h - 70, 174, 46, ink, 23);
+    label(FString::Printf(TEXT("%d shells"), v.gold), 111, h - 47, 18, brass, .5, 150);
   }
+  plate(corner - 104, h - 65, 104, 41, ink, 20);
+  hint(TEXT("P"), TEXT("Pause"), corner - 94, h - 44);
 
   FString prompt = nameOf(v.prompt());
   const bool brake = sail && v.groundSpeed() > slowSpeed;
@@ -386,8 +428,9 @@ void FHelm::navigation(bool muted) {
   if (sail && std::abs(v.rudder) > .2 && v.groundSpeed() < .2 && std::abs(v.throttle) < .05) {
     command(TEXT("W / S"), TEXT("Use thrust to turn"), h - 65, brass);
   } else if (sail && !brake && v.nearbyPort() == 0 && !v.sold && !v.count() && !v.gear[0]) {
-    panel(24, 105, 173, 38);
-    hint(TEXT("E"), TEXT("Go ashore"), 40,124);
+    if (v.groundSpeed() < .2) command(TEXT("WASD"), TEXT("Sail"), h - 65, brass);
+    plate(24, 78, 145, 37, ink, 18);
+    hint(TEXT("E"), TEXT("Go ashore"), 36, 97);
   } else if (!sail && v.port != 2 && v.walker.x > 7) {
     command(TEXT("S"), TEXT("Return to stalls"), h - 121, brass);
   } else if (!prompt.IsEmpty() && !(v.cue == Cue::Complete && v.noticeTime > 0)) {
@@ -477,7 +520,8 @@ void FHelm::markers() {
   for (const FPlace& place : places) {
     const Vec p = place.screen;
     const FString distance = FString::Printf(TEXT("%.0f m"), place.range);
-    const double width = widthOf(place.name, 16) + widthOf(distance, 14) + 45;
+    const bool named = !sail || !place.goal;
+    const double width = (named ? widthOf(place.name, 16) + 15 : 0) + widthOf(distance, 15) + 30;
     const double x = FMath::Clamp(p.X - width / 2, 17., w - width - 17);
     const FBox2D bounds(Vec(x - 6, p.Y - 65), Vec(x + width + 6, p.Y + 9));
     if (occupied.Num() && occupied[0].Intersect(bounds)) continue;
@@ -489,9 +533,9 @@ void FHelm::markers() {
     disc(p, 5, accent);
     disc(p, 2, ink);
     plate(x, p.Y - 61, width, 34, place.goal ? brass : ink, 17);
-    label(place.name, x + 15, p.Y - 44, 16, place.goal ? ink : ivory);
-    label(distance, x + width - 15, p.Y - 44, 14, place.goal ? ink : mist, 1);
-    if (occupied.Num() == 2) break;
+    if (named) label(place.name, x + 15, p.Y - 44, 16, place.goal ? ink : ivory);
+    label(distance, x + width - 15, p.Y - 44, 15, place.goal ? ink : mist, 1);
+    if (sail || occupied.Num() == 2) break;
   }
 }
 
@@ -635,7 +679,7 @@ void FHelm::drawPort(int index, Vec origin, double zoom) {
   }
 }
 
-void FHelm::chart(UTexture2D* paper) {
+void FHelm::chart(UTexture2D* paper, bool prices) {
   constexpr double zoom = 2.2;
   const Vec top(w / 2 - 541, h / 2 - 330);
   const Vec size(SoundChart::width * zoom, SoundChart::height * zoom);
@@ -720,7 +764,7 @@ void FHelm::chart(UTexture2D* paper) {
       const Point sample{-96. + i * 31 + (j % 2) * 9, -83. + j * 27 + (i * 7 + j * 3) % 11};
       const Vec p = plot(sample);
       const double depth = surveyDepth(sample.x, sample.y);
-      if (depth < 1 || nearRoute(p, 30) || (ship - p).Size() < 31 ||
+      if ((i + j) % 3 || depth < 1 || nearRoute(p, 30) || (ship - p).Size() < 31 ||
           reserved.ContainsByPredicate([&](const FBox2D& b) { return b.ExpandBy(Vec(15, 10)).IsInside(p); })) continue;
       label(FString::Printf(TEXT("%.1f"), depth), p.X, p.Y, 13, ink.CopyWithNewOpacity(contrast ? 1.f : .82f),
             .5, 0, contrast);
@@ -772,10 +816,10 @@ void FHelm::chart(UTexture2D* paper) {
     disc(start, 5, Paper);
     disc(start, 3, Bronze);
   }
-  chartLegend(top + Vec(758, 0));
+  chartLegend(top + Vec(758, 0), prices);
 }
 
-void FHelm::chartLegend(Vec at) {
+void FHelm::chartLegend(Vec at, bool prices) {
   const double x = at.X, y = at.Y, right = x + 324;
   const bool sail = v.mode == Mode::Sail;
   const Point here = sail ? v.boat : ports[v.port].world(v.walker);
@@ -802,8 +846,28 @@ void FHelm::chartLegend(Vec at) {
   reading(233, sail ? TEXT("DEPTH") : TEXT("WALK TO"), sail ? sounding(here) : FString(destination));
   rule(192);
 
+  hint(TEXT("SPACE"), prices ? TEXT("Route") : TEXT("Prices"), x, y + 590, 65);
+  label(FString::Printf(TEXT("%d:%02d to reset"), seconds / 60, seconds % 60), right, y + 590, 15, mist, 1);
+  rule(619);
+  label(hold(), x, y + 644, 18, ivory);
+  label(FString::Printf(TEXT("%d shells"), v.gold), right, y + 644, 18, brass, 1);
+  if (!prices) {
+    label(TEXT("Daily orders"), x, y + 235, 23, ivory);
+    for (int port = 0; port < 2; ++port) {
+      const Order order = v.order(port);
+      const double row = y + 310 + port * 127;
+      plate(x, row - 43, 324, 106, hairline.CopyWithNewOpacity(.12f), 12);
+      label(port ? TEXT("GLOAM") : TEXT("BRINDLE"), x + 18, row - 19, 14, mist);
+      label(orderText(order), x + 18, row + 12, 21, ivory);
+      label(FString::Printf(TEXT("+%d shells"), order.bonus), right - 17, row + 12, 17, brass, 1);
+      for (int i = 0; i < order.quantity; ++i)
+        plate(x + 18 + i * 47, row + 38, 41, 6, i < v.cargo[order.kind] ? brass : ink, 3);
+      label(FString::Printf(TEXT("%d held"), v.cargo[order.kind]), right - 17, row + 41, 14, mist, 1);
+    }
+    label(TEXT("Sell each pair together for the bonus."), x, y + 535, 16, mist);
+    return;
+  }
   label(TEXT("Fish market"), x, y + 220, 21, ivory);
-  label(FString::Printf(TEXT("New prices in %d:%02d"), seconds / 60, seconds % 60), right, y + 221, 14, mist, 1);
   label(TEXT("PER FISH"), x, y + 256, 13, mist);
   label(TEXT("HELD"), x + 142, y + 256, 13, mist, 1);
   label(TEXT("BRINDLE"), x + 235, y + 256, 13, mist, 1);
@@ -823,104 +887,70 @@ void FHelm::chartLegend(Vec at) {
   label(FString::FromInt(b), right, y + 481, 19, b > a ? brass : ivory, 1);
   rule(505);
 
-  label(TEXT("Daily orders"), x, y + 532, 20, ivory);
-  label(TEXT("Bonus per lot"), right, y + 533, 14, mist, 1);
-  for (int port = 0; port < 2; ++port) {
-    const Order order = v.order(port);
-    const double row = y + 564 + port * 31;
-    label(port ? TEXT("Gloam") : TEXT("Brindle"), x, row, 16, mist);
-    label(orderText(order), x + 96, row, 16, ivory);
-    label(FString::Printf(TEXT("+%d shells"), order.bonus), right, row, 16, brass, 1);
-  }
-  rule(619);
-  label(hold(), x, y + 644, 18, ivory);
-  label(FString::Printf(TEXT("%d shells"), v.gold), right, y + 644, 18, brass, 1);
+  label(TEXT("Includes order bonuses"), x, y + 534, 15, mist);
 }
 
 void FHelm::counter() {
   const bool selling = v.mode == Mode::Market;
-  const double table = selling ? 196 : 149;
-  const double height = selling ? 626 : 494;
-  const double x = w / 2 - 350, y = (h - height) / 2, bottom = y + height;
-  plate(0, 0, w, h, ink.CopyWithNewOpacity(.46f), 0);
-  panel(x, y, 700, height, 17);
-  rose({x + 54, y + 55}, 25);
-  label(FString::Printf(TEXT("%s    /    DAY %02d"), *nameOf(ports[v.port].name).ToUpper(), v.day),
-        x + 96, y + 34, 14, brass);
-  label(selling ? TEXT("Fish market") : TEXT("Outfitter"), x + 96, y + 69, 32, ivory);
-  label(FString::Printf(TEXT("%d shells"), v.gold), x + 664, y + 41, 22, brass, 1);
-  label(hold(), x + 664, y + 71, 16, mist, 1);
-  stroke({x + 30, y + 105}, {x + 670, y + 105}, hairline);
-
-  if (selling) {
-    const Order order = v.order(v.port);
-    plate(x + 27, y + 115, 646, 37, brass.CopyWithNewOpacity(.11f), 5);
-    label(TEXT("DAILY ORDER"), x + 44, y + 133, 14, brass);
-    label(orderText(order), x + 175, y + 133, 17, ivory);
-    label(FString::Printf(TEXT("+%d shells per lot"), order.bonus), x + 652, y + 133, 16, brass, 1);
-  }
-  const double headers = y + table - 18;
-  label(selling ? TEXT("CATCH") : TEXT("EQUIPMENT"), x + 57, headers, 13, mist);
-  if (selling) label(TEXT("EACH"), x + 351, headers, 13, mist, 1);
-  label(selling ? TEXT("IN HOLD") : TEXT("FITTED"), x + 476, headers, 13, mist, 1);
-  label(selling ? TEXT("PAYOUT") : TEXT("NEXT TIER"), x + 642, headers, 13, mist, 1);
-  const int rows = selling ? 7 : 4;
-  const double pitch = selling ? 44 : 56;
-  const TCHAR* effects[] = {
-    TEXT("Reach new grounds and resist strain"), TEXT("Land fish faster with less strain"),
-    TEXT("Increase cruising speed"), TEXT("Carry two more fish")
-  };
-  const TCHAR* tiers[] = {TEXT("Standard"), TEXT("I"), TEXT("II")};
-  for (int i = 0; i < rows; ++i) {
-    const double row = y + table + (i + .5) * pitch;
-    const bool selected = i == v.selection;
-    const Tint fg = selected ? ink : ivory;
-    if (selected) {
-      plate(x + 27, row - pitch / 2, 646, pitch - 2, brass);
-      triangle({x + 38, row - 6}, {x + 46, row}, {x + 38, row + 6}, ink);
-    } else if (i % 2 == 1) {
-      plate(x + 27, row - pitch / 2, 646, pitch - 2, ivory.CopyWithNewOpacity(.05f));
+  const double x = w / 2 - 320, y = h / 2 - 274;
+  plate(0, 0, w, h, ink.CopyWithNewOpacity(.48f), 0);
+  panel(x, y, 640, 548, 19);
+  label(nameOf(ports[v.port].name).ToUpper(), x + 34, y + 31, 14, brass);
+  label(selling ? TEXT("Fish market") : TEXT("Outfitter"), x + 34, y + 66, 31, ivory);
+  label(FString::Printf(TEXT("%d shells"), v.gold), x + 606, y + 57, 22, brass, 1);
+  stroke({x + 32, y + 100}, {x + 608, y + 100}, hairline);
+  const int index = v.selection;
+  const double pitch = selling ? 43 : 75;
+  const Order order = v.order(v.port);
+  const TCHAR* effects[] = {TEXT("Deeper grounds  /  stronger line"), TEXT("Faster reeling  /  less strain"),
+                            TEXT("+2.5 m/s cruise speed"), TEXT("+2 fish capacity")};
+  for (int i = 0; i < (selling ? 7 : 4); ++i) {
+    const double row = y + 114 + (i + .5) * pitch;
+    const bool active = i == index;
+    const int count = selling && i ? v.cargo[i - 1] : v.count();
+    const Tint fg = active ? ink : selling && !count ? mist : ivory;
+    if (active) {
+      plate(x + 24, row - pitch / 2, 592, pitch - 3, brass, 10);
+      triangle({x + 35, row - 7}, {x + 43, row}, {x + 35, row + 7}, ink);
     }
     if (selling) {
-      const int count = i ? v.cargo[i - 1] : v.count();
-      const int price = i ? v.quote(v.port, i - 1) : 0;
-      const int payout = i ? v.payout(v.port, i - 1) : v.value(v.port);
-      label(i ? nameOf(species[i - 1]) : FString(TEXT("Entire hold")), x + 57, row, 18, fg);
-      if (i) label(FString::FromInt(price), x + 351, row, 17, fg, 1);
-      label(FString::FromInt(count), x + 476, row, 17, fg, 1);
-      label(FString::Printf(TEXT("%d shells"), payout), x + 642, row, 17, fg, 1);
+      if (!i) catchIcon({x + 72, row}, fg);
+      else if (count) label(FString::Printf(TEXT("×%d"), count), x + 72, row, 17, fg, .5);
+      label(i ? nameOf(species[i - 1]) : FString(TEXT("Entire hold")), x + 110, row, 19, fg);
+      if (i == order.kind + 1)
+        label(FString::Printf(TEXT("+%d per pair"), order.bonus), x + 290, row, 15, active ? ink : brass);
+      const int amount = i ? v.payout(v.port, i - 1) : v.value(v.port);
+      if (count) label(FString::Printf(TEXT("+%d"), amount), x + 570, row, 20, fg, 1);
+      else if (i) label(FString::Printf(TEXT("%d each"), v.quote(v.port, i - 1)), x + 570, row, 15, fg, 1);
     } else {
+      gearIcon({x + 80, row}, i, fg, active ? brass : ink);
+      label(nameOf(upgrades[i]), x + 118, row, 22, fg);
+      for (int tier = 0; tier < 2; ++tier) {
+        const double left = x + 271 + tier * 50;
+        plate(left, row - 7, 44, 14, fg, 4);
+        if (tier >= v.gear[i]) plate(left + 2, row - 5, 40, 10, active ? brass : ink, 2);
+      }
       const int price = v.price(i);
-      label(nameOf(upgrades[i]), x + 57, row - 10, 18, fg);
-      label(effects[i], x + 57, row + 10, 14, selected ? ink : mist, 0, 285, false);
-      label(tiers[v.gear[i]], x + 476, row, 17, fg, 1);
-      label(price ? FString::Printf(TEXT("%d shells"), price) : FString(TEXT("Max tier")),
-            x + 642, row, 17, fg, 1);
+      label(price ? FString::Printf(TEXT("%d shells"), price) : FString(TEXT("Max")),
+            x + 570, row, 19, fg, 1);
     }
   }
   FString status;
   if (v.noticeTime > 0) status = nameOf(v.notice);
-  else if (!selling) {
-    const int cost = v.price(v.selection);
-    if (cost == 0) status = TEXT("Fully upgraded");
-    else if (cost > v.gold) status = FString::Printf(TEXT("You need %d more shells"), cost - v.gold);
-    else status = FString::Printf(TEXT("%d shells left after purchase"), v.gold - cost);
-  } else if (!v.count()) status = TEXT("Your hold is empty");
-  else if (v.selection && !v.cargo[v.selection - 1]) status = TEXT("None in the hold");
-  else {
-    const Order order = v.order(v.port);
-    const bool includesOrder = v.selection == 0 || v.selection == order.kind + 1;
-    const int lots = includesOrder ? v.cargo[order.kind] / order.quantity : 0;
-    if (lots) status = FString::Printf(TEXT("Payout includes %d bonus shells"), lots * order.bonus);
-    else if (includesOrder && v.cargo[order.kind])
-      status = FString::Printf(TEXT("Sell %s together to earn the bonus"), *orderText(order));
-    else status = TEXT("Prices and orders change each day");
+  else if (selling) {
+    if (!v.count()) status = TEXT("Hold empty");
+    else if (index) status = FString::Printf(TEXT("%d shells each"), v.quote(v.port, index - 1));
+    else status = hold();
+  } else {
+    const int cost = v.price(index);
+    status = cost ? effects[index] : TEXT("Fully upgraded");
+    if (cost > v.gold) status += FString::Printf(TEXT("     /     %d short"), cost - v.gold);
   }
-  label(status, w / 2, bottom - 94, 16, v.noticeTime > 0 ? brass : mist, .5, 612);
-  stroke({x + 30, bottom - 69}, {x + 670, bottom - 69}, hairline);
-  hint(TEXT("W / S"), TEXT("Select"), x + 39, bottom - 35, 53);
-  hint(TEXT("E"), nameOf(v.prompt()), x + 268, bottom - 35);
-  hint(TEXT("ESC"), TEXT("Back"), x + 575, bottom - 35, 44);
+  label(status, w / 2, y + 445, 17, v.noticeTime > 0 ? brass : ivory, .5, 565);
+  stroke({x + 32, y + 472}, {x + 608, y + 472}, hairline);
+  hint(TEXT("W / S"), TEXT("Select"), x + 34, y + 508, 54);
+  hint(TEXT("E"), nameOf(v.prompt()), x + 239, y + 508);
+  hint(TEXT("ESC"), TEXT("Back"), x + 513, y + 508, 44);
 }
 
 void FHelm::fishing() {
@@ -930,13 +960,11 @@ void FHelm::fishing() {
   const bool fight = v.mode == Mode::Fight;
   const FString heading = fight && v.hooked >= 0
     ? nameOf(species[v.fish[v.hooked].kind]) : nameOf(site.name);
-  panel(24, 23, 282, 54);
-  label(heading, 42, 50, 19, ivory, 0, 158);
-  label(FString::Printf(TEXT("%.1f m"), depth), 287, 50, 17, brass, 1);
-  panel(w - 277, 23, 253, 54);
-  label(hold(), w - 258, 50, 16, ivory);
-  hint(TEXT("ESC"), TEXT("Back"), w - 130, 50, 43);
-
+  plate(24, 24, 79 + widthOf(heading, 18), 45, ink, 22);
+  catchIcon({54, 46}, brass);
+  label(heading, 84, 46, 18, ivory, 0, 153);
+  plate(w - 147, 24, 123, 45, ink, 22);
+  hint(TEXT("ESC"), TEXT("Back"), w - 132, 46, 42);
   if (!fight) {
     // A bright enamel bead and a dark edge keep the eye of the hook
     // distinguishable both against the sand and the sunlit surface.
@@ -945,33 +973,50 @@ void FHelm::fishing() {
     disc(at, 6.8, ink);
     disc(at, 4.7, brass);
     disc(at + Vec(-1.3,-1.3), 1.9, ivory);
-    panel(w / 2 - 199, h - 82, 398, 58);
-    key(TEXT("WASD"), w / 2 - 179, h - 53, 65);
-    label(nameOf(v.objective()), w / 2 - 98, h - 54, 19, ivory, 0, 280);
+    // A sounding scale follows the hook without obscuring the lure.
+    const double top = h / 2 - 128;
+    plate(24, top - 19, 38, 294, ink, 19);
+    for (int i = 0; i <= 16; ++i)
+      stroke({35, top + 16 * i}, {i % 4 ? 44. : 52., top + 16 * i}, mist, 2);
+    const double row = top + 256 * v.hook.y / 6.;
+    plate(31, row - 16, 104, 32, brass, 16);
+    label(FString::Printf(TEXT("%.1f m"), depth), 83, row, 16, ink, .5);
+    const FString guide = nameOf(v.objective());
+    const double width = widthOf(guide, 17) + 109;
+    plate((w - width) / 2, h - 77, width, 48, ink, 24);
+    hint(TEXT("WASD"), guide, (w - width) / 2 + 14, h - 53, 61);
     return;
   }
 
-  auto gauge = [&](double x, FStringView name, double value, Tint color) {
-    panel(x, h - 102, 266, 77);
-    label(name, x + 18, h - 76, 16, ivory);
-    label(FString::Printf(TEXT("%d%%"), FMath::FloorToInt32(value * 100)), x + 248, h - 76, 18, color, 1);
-    meter(x + 18, h - 53, 230, value, color);
-  };
-  gauge(24, TEXT("Landing"), v.progress, brass);
-  gauge(w - 290, v.tension >= .8 ? TEXT("Line at risk") : TEXT("Tension"), v.tension,
-        v.tension >= .8 ? Signal : ivory);
+  const double cx = w / 2, y = h - 81;
   const bool warning = !v.running && v.phaseLeft <= .32;
-  const TCHAR* phase = v.running ? (v.pullSide > 0 ? TEXT("Pulling right") : TEXT("Pulling left")) : TEXT("Lull");
+  const bool risk = v.tension >= .8;
   const Tint accent = v.running || warning ? Signal : brass;
-  panel(w / 2 - 113, h - 121, 226, 40);
-  label(phase, w / 2 - 94, h - 101, 16, ivory);
-  label(FString::Printf(TEXT("%.1f s"), v.phaseLeft), w / 2 + 94, h - 101, 17, accent, 1);
-  command(TEXT("SPACE / LMB"), nameOf(v.objective()), h - 52, accent);
+  panel(cx - 300, y - 48, 600, 96, 22);
+  label(TEXT("Landing"), cx - 278, y - 13, 16, ivory);
+  label(risk ? TEXT("Line at risk!") : TEXT("Tension"), cx + 278, y - 13, 16, risk ? Signal : ivory, 1);
+  meter(cx - 278, y + 10, 126, v.progress, brass);
+  meter(cx + 152, y + 10, 126, v.tension, risk ? Signal : ivory);
+  stroke({cx + 253, y + 6}, {cx + 253, y + 21}, Signal, 2);
+  if (v.running) {
+    const int side = v.pullSide > 0 ? -1 : 1;
+    const double tip = cx + side * 121;
+    triangle({tip, y - 4}, {tip - side * 13, y - 15}, {tip - side * 13, y + 7}, accent);
+    key(side < 0 ? TEXT("A") : TEXT("D"), cx + side * 82 - 17, y - 4, 34);
+    label(TEXT("Release reel"), cx, y - 16, 17, accent, .5);
+    label(TEXT("Lean"), cx, y + 4, 15, ivory, .5);
+  } else if (warning) {
+    label(TEXT("Run coming"), cx, y - 5, 21, accent, .5);
+  } else {
+    key(TEXT("SPACE / LMB"), cx - 119, y - 4, 101);
+    label(nameOf(v.objective()), cx - 8, y - 5, 17, ivory, 0, 135);
+  }
+  label(FString::Printf(TEXT("%.1f s"), v.phaseLeft), cx, y + 25, 14, mist, .5);
 }
 } // namespace HelmUI
 
 void DrawHelm(UCanvas* Surface, const Fshing::Voyage& V, UTexture2D* Logo,
-  bool bTitle, bool bPaused, bool bMuted, bool bContrast, bool bReduced, bool bChart, UTexture2D* ChartPaper) {
+  bool bTitle, bool bPaused, bool bMuted, bool bContrast, bool bReduced, bool bChart, bool bPrices, UTexture2D* ChartPaper) {
   if (!Surface || !Surface->Canvas || Surface->ClipX <= 0 || Surface->ClipY <= 0 ||
       !GEngine || !UEngine::GetMediumFont()) return;
   HelmUI::FHelm helm(*Surface, V, bContrast);
@@ -980,7 +1025,7 @@ void DrawHelm(UCanvas* Surface, const Fshing::Voyage& V, UTexture2D* Logo,
   else if (bPaused) helm.pause(bMuted, bReduced);
   else if (V.mode == Mode::Market || V.mode == Mode::Gear) helm.counter();
   else if (V.mode == Mode::Dive || V.mode == Mode::Fight) helm.fishing();
-  else if (bChart) helm.chart(ChartPaper);
+  else if (bChart) helm.chart(ChartPaper, bPrices);
   else helm.navigation(bMuted);
   helm.flush();
 }

@@ -85,8 +85,14 @@ void ASoundHUD::HandleKeys(float Dt) {
     return;
   }
   if (bStopped) return;
-  if ((Run.mode == Mode::Sail || Run.mode == Mode::Walk) && Press(EKeys::Tab)) bChart = !bChart;
-  if (bChart) return;
+  if ((Run.mode == Mode::Sail || Run.mode == Mode::Walk) && Press(EKeys::Tab)) {
+    bChart = !bChart;
+    bPrices = false;
+  }
+  if (bChart) {
+    if (Press(EKeys::SpaceBar)) bPrices = !bPrices;
+    return;
+  }
   if (Run.mode == Mode::Gear || Run.mode == Mode::Market) {
     if (Press(EKeys::S) || Press(EKeys::Down)) Run.select(1);
     if (Press(EKeys::W) || Press(EKeys::Up)) Run.select(-1);
@@ -124,7 +130,7 @@ void ASoundHUD::Tick(float DeltaSeconds) {
 
 void ASoundHUD::DrawHUD() {
   Super::DrawHUD();
-  if (Canvas) DrawHelm(Canvas, Run, Logo, bTitle, bStopped, bMuted, bContrast, bReduced, bChart, ChartPaper);
+  if (Canvas) DrawHelm(Canvas, Run, Logo, bTitle, bStopped, bMuted, bContrast, bReduced, bChart, bPrices, ChartPaper);
 }
 
 void ASoundHUD::EndPlay(const EEndPlayReason::Type Reason) {

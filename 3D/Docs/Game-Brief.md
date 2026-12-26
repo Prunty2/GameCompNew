@@ -59,3 +59,7 @@ Each town offers one daily order. Sell both fish together. Each complete pair in
 | 8 | Tuna | Bluegill |
 
 Pair bonuses in shells are 20 for Bluegill, 24 for Perch, 44 for Pike, 36 for Snapper, 56 for Kingfish and 98 for Tuna.
+
+### Interface at play distance
+
+At sea, the compass shows speed in knots. Its outer arc shows remaining boost and the dot below shows rudder position. Stopping distance appears above the docking speed limit. Pause shows controls for the current activity. **Tab** opens the route and daily orders. **Space** switches between route and prices while the chart is open. At the market, + amounts are stack payouts including bonuses. Empty rows show unit prices. At the outfitter, each filled mark represents one fitted tier. During a run, release the reel and lean toward the arrow with the displayed key.
