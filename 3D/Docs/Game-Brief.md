@@ -18,7 +18,7 @@ Use the original blue hull, raked ivory cabin, boom and stern crate as the boat 
 | Oil Rig | 20, 115 | Winch and trophy hand-in | Line II to start winch |
 | Rig Deep | 20, 70 | Kingfish, Tuna | Line II and active winch |
 
-Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens a chart and compares both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause.
+Begin afloat near Brindle. Go straight ahead to the amber buoy. **W/S** set forward or reverse thrust, **A/D** steer, **Shift** boosts, **Space** brakes and dragging with the right mouse button orbits the camera. Press **E** within 10 m of a buoy or pier mooring at 3.5 m/s or slower. **Tab** opens a chart and compares both markets. **P** pauses. **Esc** closes the current activity or pauses. **M**, **H** and **R** toggle mute, high contrast and reduced motion. **Q** quits from pause. The title, chart, pause, market and outfitter screens show the cursor and let it leave the game window. Returning to play hides and captures it again.
 
 Near shore and piers, the sailing camera aims closer to the boat to keep the stern in view during turns and orbits. Where cliffs block the view, the camera rises and widens its field of view as it moves closer.
 
