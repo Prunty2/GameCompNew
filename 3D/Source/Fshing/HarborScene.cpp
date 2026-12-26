@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
+#include "SailingCamera.h"
 #include "Survey.h"
 
 namespace {
@@ -333,10 +334,11 @@ void FHarborScene::Update(const Fshing::Voyage& V, float Dt, bool Title, bool Re
     const FVector ToRig = Place(ports[2].origin) - Origin;
     const double RigView = FMath::SmoothStep(.63,.96, Ahead.Dot(ToRig.GetSafeNormal())) *
       (1-FMath::SmoothStep(8200.,14000.,ToRig.Size())) * (1-Near);
-    const FVector Eye = Origin - Ahead * FMath::Lerp(1410. + Pull,820.-320.*Shore,Near)
-      + FVector(0,0, 726 + .48*Pull + 150*Near - 172*RigView);
-    const FVector Aim = Origin + Ahead*290 + FVector(0,0, 121 + 238*RigView);
-    CameraView(Eye, Aim, 74 + 14*RigView, Cut);
+    const double Cliff = Shore > 0 ? Shore * cliffPressure(V.boat, {Ahead.X, Ahead.Y}) : 0;
+    const SailingCamera View = sailingCamera(Pull, Near, RigView, Cliff);
+    const FVector Eye = Origin - Ahead * View.back + FVector(0,0,View.height);
+    const FVector Aim = Origin + Ahead * View.ahead + FVector(0,0,View.targetHeight);
+    CameraView(Eye, Aim, View.horizontalFov, Cut);
   } else {
     const Port& P = ports[V.port];
     const FVector Foot = Place(P.world(V.walker), 1.5);

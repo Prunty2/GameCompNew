@@ -12,6 +12,9 @@ Saved/Review/fisheries
 clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined \
   Tests/water_test.cpp -o Saved/Review/water
 Saved/Review/water
+clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined \
+  Tests/camera_test.cpp -o Saved/Review/camera
+Saved/Review/camera
 game="${1:-$PWD/Tools/play.sh}"
 for mode in Voyage Input; do
   log="$PWD/Saved/Review/$mode.log"
