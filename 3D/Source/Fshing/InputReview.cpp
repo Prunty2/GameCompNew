@@ -1,6 +1,8 @@
 #include "SoundGameMode.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
@@ -23,6 +25,16 @@ void ASoundHUD::ReviewInput() {
       FPlatformMisc::RequestExit(false);
     }
   };
+  const auto ExpectCursor = [this, &Expect](bool Menu) {
+    const auto* Viewport = GetWorld()->GetGameViewport();
+    Expect(PlayerOwner->ShouldShowMouseCursor() == Menu, TEXT("cursor visibility"));
+    Expect(Viewport->GetMouseLockMode() == (Menu ? EMouseLockMode::DoNotLock : EMouseLockMode::LockOnCapture),
+      TEXT("cursor lock"));
+    Expect(Viewport->GetMouseCaptureMode() == (Menu ? EMouseCaptureMode::CaptureDuringMouseDown
+      : EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown), TEXT("cursor capture"));
+  };
+  if (Frame == 54 || Frame == 66 || Frame == 90) ExpectCursor(true);
+  if (Frame == 60 || Frame == 72 || Frame == 102) ExpectCursor(false);
   Tap(55, EKeys::Enter);
   if (Frame == 60) Expect(!bTitle, TEXT("enter"));
   Tap(62, EKeys::Tab);
@@ -78,7 +90,18 @@ void ASoundHUD::ReviewInput() {
     Expect(Run.speed < -1 && Run.yawRate < -5, TEXT("backing"));
     Key(EKeys::D,false);
     Key(EKeys::S,false);
-    UE_LOG(LogTemp, Display, TEXT("Input review PASSED enter, chart, pause, accessibility, save, moor, walk, board, steer, brake, reverse"));
+    Run.mode = Mode::Market;
+  }
+  if (Frame == 430 || Frame == 438) ExpectCursor(true);
+  Tap(431, EKeys::Escape);
+  if (Frame == 435) {
+    ExpectCursor(false);
+    Run.mode = Mode::Gear;
+  }
+  Tap(439, EKeys::Escape);
+  if (Frame == 443) {
+    ExpectCursor(false);
+    UE_LOG(LogTemp, Display, TEXT("Input review PASSED menu cursor, enter, chart, pause, accessibility, save, moor, walk, board, steer, brake, reverse"));
     UGameplayStatics::DeleteGameInSlot(SlotName, 0);
     FPlatformMisc::RequestExit(false);
   }

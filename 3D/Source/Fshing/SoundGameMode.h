@@ -27,6 +27,7 @@ public:
   virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
   void HandleKeys(float Dt);
+  void UpdateCursor();
   void Suspend();
   void SaveProgress();
   void LoadProgress();
